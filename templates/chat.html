@@ -161,7 +161,6 @@
 {% endblock %}
 
 {% block head %}
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
   /* Prevent page-level scroll on chat — messages scroll internally */
   html, body { overflow: hidden; }
@@ -282,7 +281,7 @@ function autoResize(el) {
 
 function renderContent(role, content) {
   if (role === 'user') return content.replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
-  return marked.parse(content);
+  return renderMarkdown(content);
 }
 
 function appendMessage(role, content) {
@@ -444,7 +443,7 @@ function showToast(msg, type) {
 window.addEventListener('DOMContentLoaded', () => {
   // Render markdown in server-side messages (chat history on page load)
   document.querySelectorAll('.msg-ai .msg-content').forEach(el => {
-    el.innerHTML = marked.parse(el.textContent);
+    el.innerHTML = renderMarkdown(el.textContent);
   });
   messagesDiv.scrollTop = messagesDiv.scrollHeight;
 

@@ -22,7 +22,8 @@ import pytest
 from app import app as flask_app
 from database import db as _db
 from models import (
-    UserProfile, FoodLog, WaterLog, WeightLog, MindfulnessLog, ChatMessage
+    UserProfile, FoodLog, WaterLog, WeightLog, MindfulnessLog, ChatMessage,
+    SavedRecipe, PantryItem,
 )
 
 # ── Sample pre-scaled nutrition payload (200 g chicken breast) ─────────────
@@ -40,6 +41,30 @@ CHICKEN_200G = {
         "amino_acids": {"leucine": 5.2, "lysine": 5.6, "isoleucine": 3.2}
     }
 }
+
+
+TEST_PROFILE = dict(
+    name="Test User", age=28, gender="male", weight_kg=75.0, height_cm=175.0,
+    activity_level="moderate", goal="maintain", dietary_preference="omnivore",
+    allergies="", custom_calories=0, custom_protein=0, custom_carbs=0, custom_fat=0,
+    water_goal_ml=2500, onboarding_complete=True,
+)
+
+
+def _reset_profile(profile):
+    for k, v in TEST_PROFILE.items():
+        setattr(profile, k, v)
+
+
+# ── Keep the suite offline: no real USDA / Open Food Facts calls ───────────
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    import httpx
+
+    def _blocked(*args, **kwargs):
+        raise httpx.ConnectError("network disabled in tests")
+
+    monkeypatch.setattr(httpx, "get", _blocked)
 
 
 # ── Session-scoped: build the test DB once ─────────────────────────────────
@@ -64,16 +89,7 @@ def _db_session(app):
             _db.session.add(profile)
             _db.session.commit()
         # Patch the default profile to be onboarding-complete
-        profile.name = "Test User"
-        profile.age = 28
-        profile.gender = "male"
-        profile.weight_kg = 75.0
-        profile.height_cm = 175.0
-        profile.activity_level = "moderate"
-        profile.goal = "maintain"
-        profile.dietary_preference = "omnivore"
-        profile.water_goal_ml = 2500
-        profile.onboarding_complete = True
+        _reset_profile(profile)
         _db.session.commit()
 
     yield
@@ -102,6 +118,10 @@ def clean_logs(app, _db_session):
         WeightLog.query.delete()
         MindfulnessLog.query.delete()
         ChatMessage.query.delete()
+        SavedRecipe.query.delete()
+        PantryItem.query.delete()
+        # Tests that edit the profile must not leak into later tests
+        _reset_profile(UserProfile.query.first())
         _db.session.commit()
 
 

@@ -2,7 +2,6 @@
 {% block title %}Recipes — Chef Builder{% endblock %}
 
 {% block head %}
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 {% endblock %}
 
 {% block content %}
@@ -657,8 +656,8 @@ function removeFridgeItem(name) {
 function clearFridge() { fridgeItems = []; renderFridgeTags(); }
 
 function renderFridgeTags() {
-  document.getElementById('fridgeTags').innerHTML = fridgeItems.map(item =>
-    `<span class="fridge-tag">${item}<button onclick="removeFridgeItem('${item}')">×</button></span>`
+  document.getElementById('fridgeTags').innerHTML = fridgeItems.map((item, idx) =>
+    `<span class="fridge-tag">${esc(item)}<button onclick="removeFridgeItem(fridgeItems[${idx}])" aria-label="Remove">×</button></span>`
   ).join('');
 }
 
@@ -679,7 +678,7 @@ async function generateFromFridge() {
       })
     });
     const data = await r.json();
-    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${data.error}</p></div>`; return; }
+    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${esc(data.error)}</p></div>`; return; }
     renderFridgeResults(data);
   } catch(e) { results.innerHTML = '<div class="card"><p class="text-red">Failed. Try again.</p></div>'; }
   btn.disabled = false; btn.innerHTML = '<i data-lucide="wand-2"></i> Find All Possible Recipes';
@@ -700,7 +699,7 @@ function renderFridgeResults(data) {
           <div class="fridge-recipe-top">
             <span class="fridge-recipe-emoji">${r.emoji || '🍽️'}</span>
             <div>
-              <div class="fridge-recipe-name">${r.name}</div>
+              <div class="fridge-recipe-name">${esc(r.name)}</div>
               <div class="fridge-recipe-meta">
                 <span class="badge badge-ghost">${r.method || ''}</span>
                 <span class="badge badge-ghost">${r.cuisine || ''}</span>
@@ -715,7 +714,7 @@ function renderFridgeResults(data) {
           </div>
           <div class="fridge-recipe-footer">
             <span style="font-size:11px;color:var(--accent-teal)">${r.nutrition_highlight || ''}</span>
-            ${r.calories_estimate ? `<span class="stat-pill">🔥 ~${r.calories_estimate} kcal</span>` : ''}
+            ${r.calories_estimate ? `<span class="stat-pill">🔥 ~${esc(r.calories_estimate)} kcal</span>` : ''}
           </div>
         </div>`).join('')}
     </div>`;
@@ -726,7 +725,7 @@ function openFridgeRecipe(r) {
   document.getElementById('modalContent').innerHTML = `
     <div class="recipe-modal-header">
       <div class="recipe-modal-emoji">${r.emoji || '🍽️'}</div>
-      <div><h2>${r.name}</h2>
+      <div><h2>${esc(r.name)}</h2>
         <div class="recipe-meta">
           <span>${r.method || ''}</span><span>${r.cuisine || ''}</span><span>${r.time || ''}</span>
         </div>
@@ -748,7 +747,7 @@ function openFridgeRecipe(r) {
       <div><h4>📋 Steps</h4><ol class="steps-list">${(r.key_steps||[]).map(s=>`<li>${s}</li>`).join('')}</ol></div>
       <div><h4>✨ Nutrition</h4>
         <p style="color:var(--accent-teal);font-size:13px">${r.nutrition_highlight || ''}</p>
-        ${r.calories_estimate ? `<p class="text-muted" style="font-size:12px">~${r.calories_estimate} kcal per serving</p>` : ''}
+        ${r.calories_estimate ? `<p class="text-muted" style="font-size:12px">~${esc(r.calories_estimate)} kcal per serving</p>` : ''}
       </div>
     </div>`;
   document.getElementById('recipeModal').style.display = 'flex';
@@ -763,7 +762,7 @@ async function generateVariations() {
   btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Generating variations...';
   lucide.createIcons();
   const results = document.getElementById('variationsResults');
-  results.innerHTML = loadingHTML(`Generating every possible variation of "${name}"...`);
+  results.innerHTML = loadingHTML(`Generating every possible variation of "${esc(name)}"...`);
   try {
     const r = await fetch('/api/recipes/variations', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -774,7 +773,7 @@ async function generateVariations() {
       })
     });
     const data = await r.json();
-    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${data.error}</p></div>`; return; }
+    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${esc(data.error)}</p></div>`; return; }
     renderVariations(data, name);
   } catch(e) { results.innerHTML = '<div class="card"><p class="text-red">Failed. Try again.</p></div>'; }
   btn.disabled = false; btn.innerHTML = '<i data-lucide="shuffle"></i> Generate All Variations';
@@ -806,24 +805,24 @@ function renderVariations(data, name) {
 
   document.getElementById('variationsResults').innerHTML = `
     <div class="section-header" style="margin-top:1.5rem">
-      <h2 class="section-title"><i data-lucide="layers"></i> ${data.total_variations || vars.length} Ways to Make ${name}</h2>
+      <h2 class="section-title"><i data-lucide="layers"></i> ${data.total_variations || vars.length} Ways to Make ${esc(name)}</h2>
     </div>
     <div class="variations-grid">
       ${vars.map(v => `
         <div class="variation-card">
           <div class="var-type-badge">${v.type || 'Variation'}</div>
-          <div class="var-name">${v.name}</div>
+          <div class="var-name">${esc(v.name)}</div>
           <p class="var-desc">${v.description || ''}</p>
           ${v.key_changes?.length ? `<ul class="var-changes">${v.key_changes.map(c=>`<li>${c}</li>`).join('')}</ul>` : ''}
           ${v.ingredient_swaps?.length ? `<div class="var-swaps">
-            ${v.ingredient_swaps.map(s=>`<span class="swap-tag"><del>${s.original}</del> → ${s.substitute}</span>`).join('')}
+            ${v.ingredient_swaps.map(s=>`<span class="swap-tag"><del>${esc(s.original)}</del> → ${esc(s.substitute)}</span>`).join('')}
           </div>` : ''}
           <div class="var-footer">
             <span class="badge badge-ghost">${v.time || ''}</span>
             <span class="badge badge-ghost">${v.difficulty || ''}</span>
-            ${v.best_for ? `<span class="badge badge-green">${v.best_for}</span>` : ''}
+            ${v.best_for ? `<span class="badge badge-green">${esc(v.best_for)}</span>` : ''}
           </div>
-          ${v.nutrition_impact ? `<div class="var-nutrition">${v.nutrition_impact}</div>` : ''}
+          ${v.nutrition_impact ? `<div class="var-nutrition">${esc(v.nutrition_impact)}</div>` : ''}
         </div>`).join('')}
     </div>
     ${subsHtml}`;
@@ -860,7 +859,7 @@ async function getDoshaRecipes() {
       body: JSON.stringify({dosha: selectedDosha, season: document.getElementById('doshaSeasonSelect').value})
     });
     const data = await r.json();
-    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${data.error}</p></div>`; return; }
+    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${esc(data.error)}</p></div>`; return; }
     renderDoshaResults(data);
   } catch(e) { results.innerHTML = '<div class="card"><p class="text-red">Failed. Try again.</p></div>'; }
   btn.disabled = false; btn.innerHTML = '<i data-lucide="leaf"></i> Get Dosha Recipes';
@@ -894,7 +893,7 @@ function renderDoshaResults(data) {
         <div class="recipe-card ayur-recipe-card" onclick='openAyurRecipe(${JSON.stringify(r).replace(/'/g,"&#39;")})'>
           <div class="recipe-emoji">${r.emoji || '🌿'}</div>
           <div class="recipe-info">
-            <h4 class="recipe-name">${r.name}</h4>
+            <h4 class="recipe-name">${esc(r.name)}</h4>
             <p class="recipe-desc">${r.description || ''}</p>
             <div class="recipe-meta">
               <span>${r.time || ''}</span>
@@ -911,17 +910,17 @@ function openAyurRecipe(r) {
   document.getElementById('modalContent').innerHTML = `
     <div class="recipe-modal-header">
       <div class="recipe-modal-emoji">${r.emoji || '🌿'}</div>
-      <div><h2>${r.name}</h2>
-        <div class="recipe-meta"><span>${r.meal_type||''}</span><span>${r.time||''}</span></div>
+      <div><h2>${esc(r.name)}</h2>
+        <div class="recipe-meta"><span>${esc(r.meal_type||'')}</span><span>${esc(r.time||'')}</span></div>
       </div>
     </div>
-    ${r.description ? `<p class="recipe-modal-desc">${r.description}</p>` : ''}
+    ${r.description ? `<p class="recipe-modal-desc">${esc(r.description)}</p>` : ''}
     ${r.key_ayurvedic_ingredients?.length ? `<div class="recipe-tags">
       ${r.key_ayurvedic_ingredients.map(i=>`<span class="tag" style="background:rgba(34,197,94,0.1);border-color:rgba(34,197,94,0.3);color:#4ade80">🌿 ${i}</span>`).join('')}
     </div>` : ''}
     ${r.nutrition_per_serving ? `<div class="recipe-macros-bar">
-      <div class="rmb-item"><span class="rmb-val">🔥 ${r.nutrition_per_serving.calories||0}</span><span>kcal</span></div>
-      <div class="rmb-item"><span class="rmb-val">💪 ${r.nutrition_per_serving.protein||0}g</span><span>protein</span></div>
+      <div class="rmb-item"><span class="rmb-val">🔥 ${esc(r.nutrition_per_serving.calories||0)}</span><span>kcal</span></div>
+      <div class="rmb-item"><span class="rmb-val">💪 ${esc(r.nutrition_per_serving.protein||0)}g</span><span>protein</span></div>
     </div>` : ''}
     <div class="recipe-sections">
       <div><h4><i data-lucide="list"></i> Ingredients</h4>
@@ -931,8 +930,8 @@ function openAyurRecipe(r) {
         <ol class="steps-list">${(r.steps||[]).map(s=>`<li>${s}</li>`).join('')}</ol>
       </div>
     </div>
-    ${r.best_time_to_eat ? `<div class="chef-tip" style="background:rgba(34,197,94,0.08);border-color:rgba(34,197,94,0.25)"><i data-lucide="clock"></i> <strong>Best Time:</strong> ${r.best_time_to_eat}</div>` : ''}
-    ${r.ayurvedic_benefit ? `<div class="chef-tip"><i data-lucide="leaf"></i> <strong>Ayurvedic Benefit:</strong> ${r.ayurvedic_benefit}</div>` : ''}`;
+    ${r.best_time_to_eat ? `<div class="chef-tip" style="background:rgba(34,197,94,0.08);border-color:rgba(34,197,94,0.25)"><i data-lucide="clock"></i> <strong>Best Time:</strong> ${esc(r.best_time_to_eat)}</div>` : ''}
+    ${r.ayurvedic_benefit ? `<div class="chef-tip"><i data-lucide="leaf"></i> <strong>Ayurvedic Benefit:</strong> ${esc(r.ayurvedic_benefit)}</div>` : ''}`;
   document.getElementById('recipeModal').style.display = 'flex';
   lucide.createIcons();
 }
@@ -985,9 +984,9 @@ function renderAyurResults(data) {
     ${warnings.length ? `<div class="ayur-section">
       <h4 class="ayur-section-title">🚫 Nishidda Aahar Warnings (${warnings.length})</h4>
       ${warnings.map(w => `<div class="ayur-warning ${w.severity==='high'?'high':'medium'}">
-        <div class="ayur-warn-combo">⚠️ ${w.combination}</div>
-        <div class="ayur-warn-reason">${w.reason}</div>
-        ${w.remedy ? `<div class="ayur-warn-remedy">💡 ${w.remedy}</div>` : ''}
+        <div class="ayur-warn-combo">⚠️ ${esc(w.combination)}</div>
+        <div class="ayur-warn-reason">${esc(w.reason)}</div>
+        ${w.remedy ? `<div class="ayur-warn-remedy">💡 ${esc(w.remedy)}</div>` : ''}
       </div>`).join('')}
     </div>` : `<div class="ayur-section"><p style="color:var(--accent-green)">✅ No Nishidda Aahar violations found!</p></div>`}
 
@@ -997,7 +996,7 @@ function renderAyurResults(data) {
       ${flags.map(f => `<div class="ayur-warning medium">
         <div class="ayur-warn-combo">${(f.ingredients||[]).join(' + ')}</div>
         <div class="ayur-warn-reason">${f.issue || ''}</div>
-        ${f.remedy ? `<div class="ayur-warn-remedy">💡 ${f.remedy}</div>` : ''}
+        ${f.remedy ? `<div class="ayur-warn-remedy">💡 ${esc(f.remedy)}</div>` : ''}
       </div>`).join('')}
     </div>` : ''}
 
@@ -1019,9 +1018,9 @@ function renderAyurResults(data) {
       <div class="dosha-impact-grid">
         ${Object.entries(dosha).map(([d, info]) => `<div class="dosha-impact-card">
           <div class="di-dosha">${DOSHA_EMOJI[d]||'☯️'} ${d.charAt(0).toUpperCase()+d.slice(1)}</div>
-          <div class="di-impact" style="color:${info.impact?.toLowerCase().includes('balanc')?'var(--accent-green)':'var(--accent-amber)'}">${info.impact||''}</div>
-          <div class="di-score">${info.score||''}/10</div>
-          <div class="di-tip">${info.tip||''}</div>
+          <div class="di-impact" style="color:${info.impact?.toLowerCase().includes('balanc')?'var(--accent-green)':'var(--accent-amber)'}">${esc(info.impact||'')}</div>
+          <div class="di-score">${esc(info.score||'')}/10</div>
+          <div class="di-tip">${esc(info.tip||'')}</div>
         </div>`).join('')}
       </div>
     </div>` : ''}
@@ -1030,8 +1029,8 @@ function renderAyurResults(data) {
     ${prep.best_time ? `<div class="ayur-section">
       <h4 class="ayur-section-title">🍃 Optimal Preparation</h4>
       <div class="prep-grid">
-        ${prep.best_time ? `<div class="prep-item"><span>⏰ Best Time</span><strong>${prep.best_time}</strong></div>` : ''}
-        ${prep.cooking_method ? `<div class="prep-item"><span>🍳 Method</span><strong>${prep.cooking_method}</strong></div>` : ''}
+        ${prep.best_time ? `<div class="prep-item"><span>⏰ Best Time</span><strong>${esc(prep.best_time)}</strong></div>` : ''}
+        ${prep.cooking_method ? `<div class="prep-item"><span>🍳 Method</span><strong>${esc(prep.cooking_method)}</strong></div>` : ''}
         ${prep.spices_to_add?.length ? `<div class="prep-item"><span>✅ Add Spices</span><strong>${prep.spices_to_add.join(', ')}</strong></div>` : ''}
         ${prep.spices_to_avoid?.length ? `<div class="prep-item"><span>❌ Avoid</span><strong>${prep.spices_to_avoid.join(', ')}</strong></div>` : ''}
       </div>
@@ -1039,7 +1038,7 @@ function renderAyurResults(data) {
     </div>` : ''}
 
     ${data.ayurvedic_recipe_suggestion ? `<div class="chef-tip" style="margin-top:1rem">
-      <i data-lucide="leaf"></i><div><strong>Suggested Recipe:</strong> ${data.ayurvedic_recipe_suggestion}</div>
+      <i data-lucide="leaf"></i><div><strong>Suggested Recipe:</strong> ${esc(data.ayurvedic_recipe_suggestion)}</div>
     </div>` : ''}`;
   lucide.createIcons();
 }
@@ -1058,7 +1057,7 @@ async function analyzeMeal() {
       body: JSON.stringify({food_name: name, ingredients})
     });
     const d = await r.json();
-    document.getElementById('analysisText').innerHTML = marked.parse(d.analysis || d.error || 'Could not analyze.');
+    document.getElementById('analysisText').innerHTML = renderMarkdown(d.analysis || d.error || 'Could not analyze.');
     document.getElementById('analysisResult').style.display = 'block';
   } catch(e) { showToast('Analysis failed', 'error'); }
   btn.disabled = false; btn.innerHTML = '<i data-lucide="wand-2"></i> Analyze & Optimize';
@@ -1068,14 +1067,14 @@ async function analyzeMeal() {
 // ══════════════ SHARED ══════════════
 function renderRecipeCard(r) {
   return `<div class="recipe-card" onclick='openRecipe(${JSON.stringify(r).replace(/'/g,"&#39;")})'>
-    <div class="recipe-emoji">${r.emoji||'🍽️'}</div>
+    <div class="recipe-emoji">${esc(r.emoji||'🍽️')}</div>
     <div class="recipe-info">
-      <h4 class="recipe-name">${r.name}</h4>
-      <p class="recipe-desc">${r.description||''}</p>
+      <h4 class="recipe-name">${esc(r.name)}</h4>
+      <p class="recipe-desc">${esc(r.description||'')}</p>
       <div class="recipe-meta">
-        <span><i data-lucide="clock"></i>${r.time||''}</span>
-        <span>${r.difficulty||''}</span>
-        ${r.nutrition_per_serving?.calories?`<span>🔥${r.nutrition_per_serving.calories} kcal</span>`:''}
+        <span><i data-lucide="clock"></i>${esc(r.time||'')}</span>
+        <span>${esc(r.difficulty||'')}</span>
+        ${r.nutrition_per_serving?.calories?`<span>🔥${esc(r.nutrition_per_serving.calories)} kcal</span>`:''}
       </div>
       ${r.nutrients_addressed?.length?`<div class="recipe-nutrients">Boosts: ${r.nutrients_addressed.join(', ')}</div>`:''}
     </div>
@@ -1086,17 +1085,17 @@ function openRecipe(r) {
   const n = r.nutrition_per_serving || {};
   document.getElementById('modalContent').innerHTML = `
     <div class="recipe-modal-header">
-      <div class="recipe-modal-emoji">${r.emoji||'🍽️'}</div>
-      <div><h2>${r.name}</h2>
-        <div class="recipe-meta"><span><i data-lucide="clock"></i>${r.time||''}</span><span>${r.difficulty||''}</span></div>
+      <div class="recipe-modal-emoji">${esc(r.emoji||'🍽️')}</div>
+      <div><h2>${esc(r.name)}</h2>
+        <div class="recipe-meta"><span><i data-lucide="clock"></i>${esc(r.time||'')}</span><span>${esc(r.difficulty||'')}</span></div>
       </div>
     </div>
-    ${r.description?`<p class="recipe-modal-desc">${r.description}</p>`:''}
+    ${r.description?`<p class="recipe-modal-desc">${esc(r.description)}</p>`:''}
     ${n.calories?`<div class="recipe-macros-bar">
-      <div class="rmb-item"><span class="rmb-val">🔥 ${n.calories}</span><span>kcal</span></div>
-      <div class="rmb-item"><span class="rmb-val">💪 ${n.protein||0}g</span><span>protein</span></div>
-      <div class="rmb-item"><span class="rmb-val">🌾 ${n.carbs||0}g</span><span>carbs</span></div>
-      <div class="rmb-item"><span class="rmb-val">🥑 ${n.fat||0}g</span><span>fat</span></div>
+      <div class="rmb-item"><span class="rmb-val">🔥 ${esc(n.calories)}</span><span>kcal</span></div>
+      <div class="rmb-item"><span class="rmb-val">💪 ${esc(n.protein||0)}g</span><span>protein</span></div>
+      <div class="rmb-item"><span class="rmb-val">🌾 ${esc(n.carbs||0)}g</span><span>carbs</span></div>
+      <div class="rmb-item"><span class="rmb-val">🥑 ${esc(n.fat||0)}g</span><span>fat</span></div>
     </div>`:''}
     ${r.nutrients_addressed?.length?`<div class="recipe-tags">${r.nutrients_addressed.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`:''}
     <div class="recipe-sections">
@@ -1107,7 +1106,7 @@ function openRecipe(r) {
         <ol class="steps-list">${(r.steps||[]).map(s=>`<li>${s}</li>`).join('')}</ol>
       </div>
     </div>
-    ${r.chef_tip?`<div class="chef-tip"><i data-lucide="lightbulb"></i><strong>Chef's Tip:</strong> ${r.chef_tip}</div>`:''}`;
+    ${r.chef_tip?`<div class="chef-tip"><i data-lucide="lightbulb"></i><strong>Chef's Tip:</strong> ${esc(r.chef_tip)}</div>`:''}`;
   document.getElementById('recipeModal').style.display = 'flex';
   lucide.createIcons();
 }
@@ -1130,14 +1129,14 @@ async function loadSavedRecipes() {
         <div class="saved-recipe-card card">
           <div class="saved-recipe-header">
             <div>
-              <h4 class="saved-recipe-name"><i data-lucide="bookmark"></i> ${rec.name}</h4>
-              <span class="text-muted" style="font-size:12px">${rec.created_at}</span>
+              <h4 class="saved-recipe-name"><i data-lucide="bookmark"></i> ${esc(rec.name)}</h4>
+              <span class="text-muted" style="font-size:12px">${esc(rec.created_at)}</span>
             </div>
-            <button class="btn btn-ghost btn-sm" onclick="deleteSavedRecipe(${rec.id}, this)" title="Delete">
+            <button class="btn btn-ghost btn-sm" onclick="deleteSavedRecipe(${esc(rec.id)}, this)" title="Delete">
               <i data-lucide="trash-2"></i>
             </button>
           </div>
-          <div class="saved-recipe-content">${marked.parse(rec.content)}</div>
+          <div class="saved-recipe-content">${renderMarkdown(rec.content)}</div>
         </div>`).join('');
       lucide.createIcons();
     }
@@ -1173,7 +1172,7 @@ async function loadPantryForRecipes() {
   }
   empty.style.display = 'none';
   container.innerHTML = pantryData.map(i =>
-    `<span class="pantry-chip"><span class="pantry-chip-name">${i.name}</span>${i.quantity ? `<span class="pantry-chip-qty">${i.quantity}</span>` : ''}</span>`
+    `<span class="pantry-chip"><span class="pantry-chip-name">${esc(i.name)}</span>${i.quantity ? `<span class="pantry-chip-qty">${esc(i.quantity)}</span>` : ''}</span>`
   ).join('');
 }
 
@@ -1195,7 +1194,7 @@ async function generateFromPantry() {
   document.getElementById('pantryRecipesContainer').innerHTML = '';
   document.getElementById('pantryRecipesEmpty').style.display = 'none';
 
-  const ingredients = pantryData.map(i => i.name + (i.quantity ? ` (${i.quantity})` : ''));
+  const ingredients = pantryData.map(i => i.name + (i.quantity ? ` (${esc(i.quantity)})` : ''));
   try {
     const r = await fetch('/api/recipes/from-ingredients', {
       method: 'POST',

@@ -11,7 +11,7 @@
 
   --text-primary: #f0f4f8;
   --text-secondary: #8899aa;
-  --text-muted: #4a5568;
+  --text-muted: #6b7a8f;
 
   --accent-teal: #00d4aa;
   --accent-violet: #7c3aed;
@@ -202,7 +202,7 @@ select option {
 }
 
 /* ── Activity Rings ── */
-.rings-stats-grid { display: grid; grid-template-columns: 280px 1fr; gap: 20px; margin-bottom: 20px; }
+.rings-stats-grid { display: grid; grid-template-columns: 320px 1fr; gap: 20px; margin-bottom: 20px; }
 .rings-card { display: flex; flex-direction: column; }
 .rings-wrapper { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; }
 .rings-svg {
@@ -262,7 +262,7 @@ select option {
 .cal-day-header { text-align: center; font-size: 10px; font-weight: 600; color: var(--text-muted); padding: 4px; }
 .cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .cal-day {
-  aspect-ratio: 1; display: flex; flex-direction: column; align-items: center;
+  height: 58px; display: flex; flex-direction: column; align-items: center;
   justify-content: center; border-radius: 8px; padding: 4px;
   border: 1px solid transparent; cursor: pointer; transition: var(--transition);
   position: relative; background: rgba(255,255,255,0.02);
@@ -278,7 +278,7 @@ select option {
 .cr-cal { fill: none; stroke: var(--ring-cal); stroke-width: 3; stroke-linecap: round; }
 .cr-prot { fill: none; stroke: var(--ring-protein); stroke-width: 3; stroke-linecap: round; }
 .cr-mind { fill: none; stroke: var(--ring-mind); stroke-width: 3; stroke-linecap: round; }
-.cal-empty { aspect-ratio: 1; }
+.cal-empty { height: 58px; }
 .cal-loading { color: var(--text-muted); text-align: center; padding: 20px; }
 
 /* ── Two column grid ── */
@@ -477,7 +477,7 @@ select option {
 }
 
 /* ── Chat Page ── */
-.chat-page { display: flex; flex-direction: column; height: calc(100vh - 56px); max-width: 800px; }
+.chat-page { display: flex; flex-direction: column; height: calc(100vh - 56px); max-width: 860px; margin: 0 auto; width: 100%; }
 @media (max-width: 900px) {
   /* subtract mobile bottom nav height (58px) so input isn't hidden behind it */
   .chat-page { height: calc(100vh - 56px - 58px); }
@@ -953,10 +953,12 @@ select option {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(120px);
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 12px 20px; font-size: 13px; font-weight: 600;
-  z-index: 999; transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+  z-index: 999; transition: transform 0.3s cubic-bezier(0.4,0,0.2,1), opacity 0.3s, visibility 0.3s;
   box-shadow: var(--shadow); max-width: 350px; text-align: center;
+  opacity: 0; visibility: hidden; pointer-events: none;
 }
-.toast.show { transform: translateX(-50%) translateY(0); }
+.toast:empty { display: none; }
+.toast.show { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; pointer-events: auto; }
 .toast-success { border-color: var(--accent-teal); color: var(--accent-teal); }
 .toast-error { border-color: var(--accent-red); color: var(--accent-red); }
 
@@ -1303,7 +1305,7 @@ select option {
 .ob-option small { font-size: 11px; color: var(--text-muted); }
 .ob-option:hover { border-color: var(--accent-teal); }
 .ob-option.selected { border-color: var(--accent-teal); background: rgba(0,212,170,0.1); }
-.btn-lg { padding: 14px 28px; font-size: 15px; width: 100%; justify-content: center; }
+.onboarding-card .btn-lg, .ob-step .btn-lg { padding: 14px 28px; font-size: 15px; width: 100%; justify-content: center; }
 
 /* ── Barcode Result ── */
 .barcode-result { padding: 12px; background: var(--bg-card); border-radius: var(--radius-sm); border: 1px solid var(--border); }
@@ -1318,3 +1320,9 @@ select option {
 
 /* ── Spin animation ── */
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* ── Polish (fix-bugs-and-polish) ── */
+.stats-grid-4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { .stats-grid-4 { grid-template-columns: repeat(2, 1fr); } }
+/* Card titles that sit directly in a card (no .card-header) need breathing room */
+.card > .card-title { margin-bottom: 14px; }

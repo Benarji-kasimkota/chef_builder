@@ -8,6 +8,7 @@ import httpx
 from datetime import date, timedelta, datetime
 from collections import defaultdict
 from flask import Flask, render_template, request, jsonify, Response
+from werkzeug.exceptions import BadRequest, HTTPException
 from dotenv import load_dotenv
 from store import (
     init_store,
@@ -17,7 +18,8 @@ from store import (
     get_water_today, get_water_logs_today, get_water_logs_range,
     add_water_log, delete_water_log,
     get_weight_range, get_weight_history, upsert_weight_log,
-    get_mindfulness_today, get_mindfulness_logs, get_mindfulness_for_range,
+    get_mindfulness_today, get_mindfulness_minutes_today,
+    get_mindfulness_logs, get_mindfulness_for_range,
     add_mindfulness_log, delete_mindfulness_log,
     get_chat_messages, add_chat_message, clear_chat_messages,
     get_saved_recipes, add_saved_recipe, delete_saved_recipe,
@@ -38,13 +40,89 @@ app.secret_key = os.environ.get("SECRET_KEY", "chefbuilder-dev-secret-2024")
 # SQLAlchemy URI still read by store.py's SQLite backend when FIREBASE_CREDENTIALS is unset
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL", "sqlite:///chefbuilder.db")
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
-    "pool_size": 10, "max_overflow": 20, "pool_timeout": 30,
-    "connect_args": {"check_same_thread": False, "timeout": 20},
-}
+if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
+    # SQLite-only driver options; other databases (e.g. Postgres) reject them
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+        "pool_size": 10, "max_overflow": 20, "pool_timeout": 30,
+        "connect_args": {"check_same_thread": False, "timeout": 20},
+    }
+# Meal photos are the only uploads; cap request bodies at 10 MB
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
 os.makedirs(app.instance_path, exist_ok=True)
 init_store(app)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Request validation helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _body():
+    """JSON body as a dict; a missing or non-object body raises 400."""
+    data = request.get_json(silent=True)
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise BadRequest("Request body must be a JSON object")
+    return data
+
+
+def _num(data, key, default, cast=float, lo=None, hi=None):
+    """Read a number from the body, enforcing type and range (400 on bad input)."""
+    raw = data.get(key, default)
+    try:
+        val = cast(raw)
+    except (TypeError, ValueError):
+        raise BadRequest(f"'{key}' must be a number")
+    if val != val or (lo is not None and val < lo) or (hi is not None and val > hi):
+        raise BadRequest(f"'{key}' is out of range")
+    return val
+
+
+def _date(data, key="date"):
+    raw = data.get(key)
+    if not raw:
+        return date.today()
+    try:
+        return date.fromisoformat(str(raw))
+    except ValueError:
+        raise BadRequest(f"'{key}' must be a date like YYYY-MM-DD")
+
+
+def _days_arg(default=30, lo=1, hi=365):
+    """?days= query argument, clamped to a sane range."""
+    try:
+        days = int(request.args.get("days", default))
+    except (TypeError, ValueError):
+        days = default
+    return max(lo, min(days, hi))
+
+
+@app.errorhandler(BadRequest)
+def _bad_request(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"error": e.description}), 400
+    return e
+
+
+@app.errorhandler(404)
+def _not_found(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Not found"}), 404
+    return e
+
+
+@app.errorhandler(413)
+def _too_large(e):
+    return jsonify({"error": "File is too large (max 10 MB)"}), 413
+
+
+@app.after_request
+def _security_headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return resp
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -88,10 +166,9 @@ def dashboard():
     deficiencies = calculate_deficiencies(totals, rda)
     cal_pct = min(totals["calories"] / rda["calories"] * 100, 100) if rda["calories"] else 0
     protein_pct = min(totals["protein"] / rda["protein"] * 100, 100) if rda["protein"] else 0
-    mind_today = get_mindfulness_today()
-    mind_pct = min((mind_today.duration_minutes / 30) * 100, 100) if mind_today else 0
+    mind_pct = min((get_mindfulness_minutes_today() / 30) * 100, 100)
     water_ml = get_water_today()
-    water_goal = profile.water_goal_ml if profile else 2500
+    water_goal = (profile.water_goal_ml if profile else 2500) or 2500
     water_pct = min(water_ml / water_goal * 100, 100) if water_goal else 0
     streak = get_streak()
     return render_template("dashboard.html",
@@ -139,7 +216,10 @@ def mindfulness_page():
     profile = get_profile()
     logs = get_mindfulness_logs(limit=20)
     today_log = get_mindfulness_today()
-    return render_template("mindfulness.html", profile=profile, logs=logs, today_log=today_log)
+    today_sessions = [l for l in logs if l.date == date.today()]
+    return render_template("mindfulness.html", profile=profile, logs=logs, today_log=today_log,
+                           today_minutes=get_mindfulness_minutes_today(),
+                           today_sessions=today_sessions)
 
 
 @app.route("/profile")
@@ -230,6 +310,8 @@ def search_food():
 @app.route("/api/food/barcode/<barcode>")
 def food_barcode(barcode):
     """Look up food by barcode using Open Food Facts (free, no key needed)."""
+    if not re.fullmatch(r"\d{6,14}", barcode):
+        return jsonify({"found": False, "error": "Barcode must be 6-14 digits"}), 400
     try:
         resp = httpx.get(
             f"https://world.openfoodfacts.org/api/v0/product/{barcode}.json",
@@ -240,7 +322,16 @@ def food_barcode(barcode):
             data = resp.json()
             if data.get("status") == 1:
                 p = data["product"]
-                n = p.get("nutriments", {})
+                n = p.get("nutriments", {}) or {}
+
+                def nv(key, default=0.0):
+                    # Open Food Facts sometimes returns numbers as strings or null
+                    try:
+                        return float(n.get(key, default) or 0)
+                    except (TypeError, ValueError):
+                        return 0.0
+
+                kcal = nv("energy-kcal_100g") or nv("energy_100g") / 4.184
                 name = p.get("product_name") or p.get("generic_name") or "Unknown product"
                 return jsonify({
                     "found": True,
@@ -249,19 +340,19 @@ def food_barcode(barcode):
                     "serving_size": 100,
                     "serving_unit": "g",
                     "nutrition": {
-                        "calories": n.get("energy-kcal_100g", n.get("energy_100g", 0) / 4.184),
-                        "protein": n.get("proteins_100g", 0),
-                        "carbs": n.get("carbohydrates_100g", 0),
-                        "sugar": n.get("sugars_100g", 0),
-                        "fiber": n.get("fiber_100g", 0),
-                        "fat": n.get("fat_100g", 0),
-                        "saturated_fat": n.get("saturated-fat_100g", 0),
-                        "sodium": n.get("sodium_100g", 0) * 1000,
+                        "calories": round(kcal, 1),
+                        "protein": nv("proteins_100g"),
+                        "carbs": nv("carbohydrates_100g"),
+                        "sugar": nv("sugars_100g"),
+                        "fiber": nv("fiber_100g"),
+                        "fat": nv("fat_100g"),
+                        "saturated_fat": nv("saturated-fat_100g"),
+                        "sodium": nv("sodium_100g") * 1000,
                         "vitamins": {}, "minerals": {}, "amino_acids": {}
                     }
                 })
-    except Exception as e:
-        return jsonify({"found": False, "error": str(e)}), 500
+    except Exception:
+        return jsonify({"found": False, "error": "Barcode lookup is unavailable right now"}), 502
     return jsonify({"found": False})
 
 
@@ -270,6 +361,8 @@ def food_detail():
     key = request.args.get("key", "")
     if key.startswith("usda_"):
         fdc_id = key.replace("usda_", "")
+        if not fdc_id.isdigit():
+            return jsonify({"error": "Food not found"}), 404
         try:
             usda_key = os.environ.get("USDA_API_KEY", "DEMO_KEY")
             resp = httpx.get(
@@ -320,8 +413,9 @@ def food_detail():
                 }
                 return jsonify({"name": data.get("description", ""), "nutrition": nutrition,
                                 "serving_size": 100, "serving_unit": "g"})
-        except Exception as e:
-            return jsonify({"error": str(e)}), 500
+        except Exception:
+            return jsonify({"error": "USDA lookup is unavailable right now"}), 502
+        return jsonify({"error": "Food not found"}), 404
     elif key in FOOD_DATABASE:
         food = FOOD_DATABASE[key]
         return jsonify({
@@ -346,14 +440,23 @@ def food_detail():
 
 @app.route("/api/food/log", methods=["POST"])
 def log_food():
-    data = request.json
+    data = _body()
+    food_name = str(data.get("food_name") or "").strip()
+    if not food_name:
+        raise BadRequest("'food_name' is required")
+    nutrition = data.get("nutrition") or {}
+    if not isinstance(nutrition, dict):
+        raise BadRequest("'nutrition' must be an object")
+    meal_type = data.get("meal_type", "lunch")
+    if meal_type not in ("breakfast", "lunch", "dinner", "snack"):
+        meal_type = "snack"
     log_id = add_food_log(
-        date_val=date.fromisoformat(data.get("date", str(date.today()))),
-        meal_type=data.get("meal_type", "lunch"),
-        food_name=data["food_name"],
-        food_key=data.get("food_key", ""),
-        quantity_g=float(data.get("quantity_g", 100)),
-        nutrition=data.get("nutrition", {}),
+        date_val=_date(data),
+        meal_type=meal_type,
+        food_name=food_name[:200],
+        food_key=str(data.get("food_key") or "")[:100],
+        quantity_g=_num(data, "quantity_g", 100, float, 0, 10000),
+        nutrition=nutrition,
     )
     return jsonify({"success": True, "id": log_id})
 
@@ -393,7 +496,7 @@ def calendar_data():
 
     mind_by_date = {}
     for ml in get_mindfulness_for_range(start, end):
-        mind_by_date[str(ml.date)] = ml.duration_minutes
+        mind_by_date[str(ml.date)] = mind_by_date.get(str(ml.date), 0) + (ml.duration_minutes or 0)
 
     result = {}
     cursor = start
@@ -419,7 +522,7 @@ def calendar_data():
 @app.route("/api/progress/history")
 def progress_history():
     """Return 30-day history for charts."""
-    days = int(request.args.get("days", 30))
+    days = _days_arg()
     today = date.today()
     start = today - timedelta(days=days - 1)
 
@@ -471,7 +574,7 @@ def streak_api():
 def water_today():
     profile = get_profile()
     total = get_water_today()
-    goal = profile.water_goal_ml if profile else 2500
+    goal = (profile.water_goal_ml if profile else 2500) or 2500
     logs = get_water_logs_today()
     return jsonify({
         "total_ml": total,
@@ -484,12 +587,12 @@ def water_today():
 
 @app.route("/api/water/log", methods=["POST"])
 def log_water():
-    data = request.json
-    amount = int(data.get("amount_ml", 250))
+    data = _body()
+    amount = _num(data, "amount_ml", 250, int, 1, 10000)
     log_id = add_water_log(date.today(), amount)
     total = get_water_today()
     profile = get_profile()
-    goal = profile.water_goal_ml if profile else 2500
+    goal = (profile.water_goal_ml if profile else 2500) or 2500
     return jsonify({"success": True, "id": log_id, "total_ml": total,
                     "pct": round(min(total / goal * 100, 100), 1)})
 
@@ -506,13 +609,11 @@ def delete_water_log_route(log_id):
 
 @app.route("/api/weight/log", methods=["POST"])
 def log_weight():
-    data = request.json
-    weight_kg = float(data["weight_kg"])
-    upsert_weight_log(
-        date.fromisoformat(data.get("date", str(date.today()))),
-        weight_kg,
-        data.get("notes", "")
-    )
+    data = _body()
+    if "weight_kg" not in data:
+        raise BadRequest("'weight_kg' is required")
+    weight_kg = _num(data, "weight_kg", None, float, 20, 400)
+    upsert_weight_log(_date(data), weight_kg, str(data.get("notes") or ""))
     save_profile({"weight_kg": weight_kg})
     return jsonify({"success": True})
 
@@ -529,10 +630,10 @@ def weight_history():
 
 @app.route("/api/chat", methods=["POST"])
 def chat_api():
-    data = request.json
-    user_message = data.get("message", "").strip()
+    data = _body()
+    user_message = str(data.get("message") or "").strip()
     category = data.get("category", "general")
-    language = data.get("language", "").strip()
+    language = str(data.get("language") or "").strip()[:40]
     if not user_message:
         return jsonify({"error": "Empty message"}), 400
 
@@ -559,7 +660,9 @@ def chat_api():
             pantry_items=pantry_items,
         )
     except Exception as e:
-        reply = f"I'm having trouble connecting right now. Please check your API key. Error: {str(e)}"
+        app.logger.warning("AI chat failed: %s", e)
+        reply = ("I'm having trouble reaching the AI service right now. "
+                 "Please check that GEMINI_API_KEY is set and try again.")
 
     msg_id = add_chat_message("assistant", reply, category)
     return jsonify({"reply": reply, "id": msg_id})
@@ -567,7 +670,7 @@ def chat_api():
 
 @app.route("/api/recipes/suggest", methods=["POST"])
 def suggest_recipes():
-    data = request.json or {}
+    data = _body()
     preferences = data.get("preferences", "")
     profile = get_profile()
     logs = get_today_logs()
@@ -611,7 +714,7 @@ def daily_insight():
 
 @app.route("/api/meal/analyze", methods=["POST"])
 def analyze_meal():
-    data = request.json or {}
+    data = _body()
     try:
         result = ai_service.analyze_meal_and_suggest(
             data.get("food_name", ""), data.get("ingredients", ""))
@@ -691,7 +794,7 @@ def weekly_report():
 
 @app.route("/api/grocery/generate", methods=["POST"])
 def generate_grocery():
-    data = request.json or {}
+    data = _body()
     preferences = data.get("preferences", "")
     profile = get_profile()
 
@@ -727,8 +830,8 @@ def generate_grocery():
 
 @app.route("/api/meal-plan/generate", methods=["POST"])
 def generate_meal_plan():
-    data = request.json or {}
-    days = int(data.get("days", 7))
+    data = _body()
+    days = _num(data, "days", 7, int, 1, 14)
     preferences = data.get("preferences", "")
     profile = get_profile()
     logs = get_today_logs()
@@ -752,9 +855,9 @@ def generate_meal_plan():
 
 @app.route("/api/meal-recipe", methods=["POST"])
 def get_meal_recipe():
-    data = request.json or {}
-    meal_name = data.get("name", "").strip()
-    meal_description = data.get("description", "").strip()
+    data = _body()
+    meal_name = str(data.get("name") or "").strip()
+    meal_description = str(data.get("description") or "").strip()
     if not meal_name:
         return jsonify({"error": "Meal name required"}), 400
     profile = get_profile()
@@ -768,8 +871,8 @@ def get_meal_recipe():
 
 @app.route("/api/dish/calculate", methods=["POST"])
 def calculate_dish():
-    data = request.json or {}
-    dish_name = data.get("dish_name", "Custom Dish").strip()
+    data = _body()
+    dish_name = str(data.get("dish_name") or "Custom Dish").strip()
     ingredients = data.get("ingredients", [])
     if not ingredients:
         return jsonify({"error": "No ingredients provided"}), 400
@@ -778,7 +881,7 @@ def calculate_dish():
             dish_name=dish_name,
             ingredients=ingredients,
             cooking_method=data.get("cooking_method", ""),
-            servings=int(data.get("servings", 1))
+            servings=_num(data, "servings", 1, int, 1, 50)
         )
         return jsonify(result)
     except Exception as e:
@@ -787,8 +890,8 @@ def calculate_dish():
 
 @app.route("/api/translate", methods=["POST"])
 def translate_ingredient():
-    data = request.json or {}
-    text = data.get("text", "").strip()
+    data = _body()
+    text = str(data.get("text") or "").strip()
     if not text:
         return jsonify({"error": "No text provided"}), 400
     try:
@@ -800,7 +903,7 @@ def translate_ingredient():
 
 @app.route("/api/recipes/from-ingredients", methods=["POST"])
 def recipes_from_ingredients():
-    data = request.json or {}
+    data = _body()
     ingredients = data.get("ingredients", [])
     if isinstance(ingredients, str):
         ingredients = [i.strip() for i in ingredients.split(",") if i.strip()]
@@ -819,8 +922,8 @@ def recipes_from_ingredients():
 
 @app.route("/api/recipes/variations", methods=["POST"])
 def recipe_variations():
-    data = request.json or {}
-    recipe_name = data.get("recipe_name", "").strip()
+    data = _body()
+    recipe_name = str(data.get("recipe_name") or "").strip()
     if not recipe_name:
         return jsonify({"error": "No recipe name provided"}), 400
     try:
@@ -836,7 +939,7 @@ def recipe_variations():
 
 @app.route("/api/recipes/ayurvedic-check", methods=["POST"])
 def ayurvedic_check():
-    data = request.json or {}
+    data = _body()
     ingredients = data.get("ingredients", [])
     if isinstance(ingredients, str):
         ingredients = [i.strip() for i in ingredients.split(",") if i.strip()]
@@ -854,8 +957,8 @@ def ayurvedic_check():
 
 @app.route("/api/recipes/dosha", methods=["POST"])
 def dosha_recipes():
-    data = request.json or {}
-    dosha = data.get("dosha", "").strip()
+    data = _body()
+    dosha = str(data.get("dosha") or "").strip()
     if dosha not in ("vata", "pitta", "kapha", "tridoshic"):
         return jsonify({"error": "Invalid dosha. Use: vata, pitta, kapha, tridoshic"}), 400
     try:
@@ -875,14 +978,14 @@ def dosha_recipes():
 
 @app.route("/api/mindfulness/log", methods=["POST"])
 def log_mindfulness():
-    data = request.json
+    data = _body()
     log_id = add_mindfulness_log(
-        date_val=date.fromisoformat(data.get("date", str(date.today()))),
-        activity_type=data.get("activity_type", "meditation"),
-        duration_minutes=int(data.get("duration_minutes", 0)),
-        notes=data.get("notes", ""),
-        mood_before=int(data.get("mood_before", 5)),
-        mood_after=int(data.get("mood_after", 5)),
+        date_val=_date(data),
+        activity_type=str(data.get("activity_type") or "meditation")[:50],
+        duration_minutes=_num(data, "duration_minutes", 0, int, 0, 1440),
+        notes=str(data.get("notes") or ""),
+        mood_before=_num(data, "mood_before", 5, int, 1, 10),
+        mood_after=_num(data, "mood_after", 5, int, 1, 10),
     )
     return jsonify({"success": True, "id": log_id})
 
@@ -901,6 +1004,8 @@ def delete_mindfulness_log_route(log_id):
 def profile_api():
     profile = get_profile()
     if request.method == "GET":
+        if not profile:
+            return jsonify({"error": "Profile not found"}), 404
         return jsonify({
             "name": profile.name, "age": profile.age, "gender": profile.gender,
             "weight_kg": profile.weight_kg, "height_cm": profile.height_cm,
@@ -910,18 +1015,20 @@ def profile_api():
             "custom_carbs": profile.custom_carbs, "custom_fat": profile.custom_fat,
             "water_goal_ml": profile.water_goal_ml
         })
-    data = request.json
+    data = _body()
     updates = {}
     for field in ["name", "gender", "activity_level", "goal", "dietary_preference", "allergies"]:
         if field in data:
-            updates[field] = data[field]
-    for field in ["age", "custom_calories", "custom_protein", "custom_carbs",
-                  "custom_fat", "water_goal_ml"]:
+            updates[field] = str(data[field] or "").strip()[:200]
+    int_ranges = {"age": (1, 120), "custom_calories": (0, 10000), "custom_protein": (0, 1000),
+                  "custom_carbs": (0, 2000), "custom_fat": (0, 1000), "water_goal_ml": (250, 10000)}
+    for field, (lo, hi) in int_ranges.items():
         if field in data:
-            updates[field] = int(data[field])
-    for field in ["weight_kg", "height_cm"]:
+            updates[field] = _num(data, field, None, int, lo, hi)
+    float_ranges = {"weight_kg": (20, 400), "height_cm": (50, 260)}
+    for field, (lo, hi) in float_ranges.items():
         if field in data:
-            updates[field] = float(data[field])
+            updates[field] = _num(data, field, None, float, lo, hi)
     if "onboarding_complete" in data:
         updates["onboarding_complete"] = bool(data["onboarding_complete"])
     save_profile(updates)
@@ -934,7 +1041,7 @@ def profile_api():
 
 @app.route("/api/export/csv")
 def export_csv():
-    days = int(request.args.get("days", 30))
+    days = _days_arg()
     today = date.today()
     start = today - timedelta(days=days - 1)
     logs = sorted(get_food_logs_range(start, today), key=lambda l: (l.date, l.created_at))
@@ -973,8 +1080,8 @@ def saved_recipes_api():
             "id": r.id, "name": r.name, "content": r.content,
             "source": r.source, "created_at": r.created_at.strftime("%b %d, %Y")
         } for r in recipes])
-    data = request.json
-    if not data or not data.get("name") or not data.get("content"):
+    data = _body()
+    if not data.get("name") or not data.get("content"):
         return jsonify({"error": "name and content required"}), 400
     recipe_id = add_saved_recipe(
         name=data["name"].strip(),
@@ -1004,9 +1111,9 @@ def pantry_list():
 
 @app.route("/api/pantry", methods=["POST"])
 def pantry_add():
-    data = request.json or {}
-    name = data.get("name", "").strip()
-    quantity = data.get("quantity", "").strip()
+    data = _body()
+    name = str(data.get("name") or "").strip()[:200]
+    quantity = str(data.get("quantity") or "").strip()[:50]
     if not name:
         return jsonify({"error": "Name required"}), 400
     item_id = add_pantry_item(name, quantity)
@@ -1053,4 +1160,8 @@ def inject_now():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    # Debug mode (with its interactive debugger) only when explicitly asked for,
+    # and bound to localhost unless HOST is set.
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1",
+            host=os.environ.get("HOST", "127.0.0.1"),
+            port=int(os.environ.get("PORT", 5000)))
