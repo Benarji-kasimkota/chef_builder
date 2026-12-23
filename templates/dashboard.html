@@ -48,7 +48,7 @@
         <div class="legend-item"><span class="legend-dot cal"></span><div><strong>{{ totals.calories|round|int }} kcal</strong><small>Calories</small></div></div>
         <div class="legend-item"><span class="legend-dot prot"></span><div><strong>{{ totals.protein|round(1) }}g</strong><small>Protein</small></div></div>
         <div class="legend-item"><span class="legend-dot mind"></span><div><strong>{{ mind_pct|round|int }}%</strong><small>Mindfulness</small></div></div>
-        <div class="legend-item"><span class="legend-dot water"></span><div><strong>{{ (water_ml/1000)|round(1) }}L</strong><small>Water</small></div></div>
+        <div class="legend-item"><span class="legend-dot water"></span><div><strong>{{ ((water_ml|int + 50) // 100) / 10 }}L</strong><small>Water</small></div></div>
       </div>
     </div>
   </div>
