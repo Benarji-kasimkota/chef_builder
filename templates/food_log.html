@@ -420,22 +420,25 @@ async function searchFood(q) {
     const foods = await r.json();
     if (!foods.length) {
       dropdown.innerHTML = `<div class="dd-empty">
-        ${translationInfo ? `"${q}" → "${searchQuery}" — n` : 'N'}o results found
+        ${translationInfo ? `"${esc(q)}" → "${esc(searchQuery)}" — n` : 'N'}o results found
       </div>`;
       dropdown.classList.add('open');
       return;
     }
     const translationBadge = translationInfo
-      ? `<div class="dd-translation-badge">🌐 "${translationInfo.original}" → "${translationInfo.english}" (${translationInfo.language})</div>`
+      ? `<div class="dd-translation-badge">🌐 "${esc(translationInfo.original)}" → "${esc(translationInfo.english)}" (${esc(translationInfo.language)})</div>`
       : '';
-    dropdown.innerHTML = translationBadge + foods.map(f => `
-      <div class="dd-item" onclick="selectFood('${f.key}','${f.name.replace(/'/g,"\\'")}',${f.serving_size},'${f.serving_unit}')">
-        <div class="dd-name">${f.name}</div>
+    // Keep results in memory and select by index, so food names from
+    // USDA / Open Food Facts never end up inside inline JS.
+    window._searchResults = foods;
+    dropdown.innerHTML = translationBadge + foods.map((f, i) => `
+      <div class="dd-item" onclick="selectSearchResult(${i})">
+        <div class="dd-name">${esc(f.name)}</div>
         <div class="dd-macros">
-          <span>${f.calories} kcal</span>
-          <span>${f.protein}g P</span>
-          <span>${f.carbs}g C</span>
-          <span>${f.fat}g F</span>
+          <span>${esc(f.calories)} kcal</span>
+          <span>${esc(f.protein)}g P</span>
+          <span>${esc(f.carbs)}g C</span>
+          <span>${esc(f.fat)}g F</span>
           ${f.source==='usda'?'<span class="badge-usda">USDA</span>':''}
         </div>
       </div>`).join('');
@@ -447,6 +450,11 @@ async function searchFood(q) {
     </div>`;
     dropdown.classList.add('open');
   }
+}
+
+function selectSearchResult(i) {
+  const f = (window._searchResults || [])[i];
+  if (f) selectFood(f.key, f.name, f.serving_size, f.serving_unit);
 }
 
 async function selectFood(key, name, servingSize, servingUnit) {
@@ -586,10 +594,12 @@ async function dishIngSearch(input, id) {
       const r = await fetch(`/api/food/search?q=${encodeURIComponent(q)}`);
       const foods = await r.json();
       if (!foods.length) { dd.innerHTML = ''; return; }
-      dd.innerHTML = foods.slice(0, 5).map(f =>
-        `<div class="dd-item" onclick="selectDishIng(${id}, '${f.name.replace(/'/g,"\\'")}')">
-          <div class="dd-name">${f.name}</div>
-          <div class="dd-macros"><span>${f.calories} kcal/100g</span><span>${f.protein}g P</span></div>
+      window._dishResults = window._dishResults || {};
+      window._dishResults[id] = foods.slice(0, 5);
+      dd.innerHTML = foods.slice(0, 5).map((f, i) =>
+        `<div class="dd-item" onclick="selectDishIng(${id}, window._dishResults[${id}][${i}].name)">
+          <div class="dd-name">${esc(f.name)}</div>
+          <div class="dd-macros"><span>${esc(f.calories)} kcal/100g</span><span>${esc(f.protein)}g P</span></div>
         </div>`).join('');
       dd.classList.add('open');
     } catch(e) {}
@@ -667,8 +677,8 @@ function renderDishResult(data, dishName, servings) {
       <div class="dish-breakdown-list">
         ${breakdown.map(ing => `
           <div class="dish-breakdown-row">
-            <span class="dish-breakdown-name">${ing.name}</span>
-            <span class="dish-breakdown-weight">${ing.quantity_g}g</span>
+            <span class="dish-breakdown-name">${esc(ing.name)}</span>
+            <span class="dish-breakdown-weight">${esc(ing.quantity_g)}g</span>
             <span class="dish-breakdown-cal">${Math.round(ing.calories||0)} kcal</span>
             <span class="dish-breakdown-prot">${(ing.protein||0).toFixed(1)}g P</span>
           </div>`).join('')}
@@ -677,7 +687,7 @@ function renderDishResult(data, dishName, servings) {
 
   const notes = [data.health_notes, data.cooking_impact, ...(data.improvement_tips||[])].filter(Boolean);
   document.getElementById('dishHealthNotes').innerHTML = notes.length
-    ? `<div class="dish-notes">${notes.map(n => `<div class="dish-note">💡 ${n}</div>`).join('')}</div>`
+    ? `<div class="dish-notes">${notes.map(n => `<div class="dish-note">💡 ${esc(n)}</div>`).join('')}</div>`
     : '';
 
   document.getElementById('dishNutritionResult').style.display = 'block';
@@ -740,17 +750,19 @@ async function lookupBarcode() {
     const d = await r.json();
     if (d.found) {
       const n = d.nutrition || {};
+      const num = v => Number(v) || 0;
+      window._barcodeFood = d;
       result.innerHTML = `
         <div class="barcode-result">
-          <div class="barcode-food-name">${d.name}${d.brand ? ` <span class="text-muted">(${d.brand})</span>` : ''}</div>
+          <div class="barcode-food-name">${esc(d.name)}${d.brand ? ` <span class="text-muted">(${esc(d.brand)})</span>` : ''}</div>
           <div class="preview-macros">
-            <span>🔥 ${Math.round(n.calories||0)} kcal</span>
-            <span>💪 ${(n.protein||0).toFixed(1)}g P</span>
-            <span>🌾 ${(n.carbs||0).toFixed(1)}g C</span>
-            <span>🥑 ${(n.fat||0).toFixed(1)}g F</span>
+            <span>🔥 ${Math.round(num(n.calories))} kcal</span>
+            <span>💪 ${num(n.protein).toFixed(1)}g P</span>
+            <span>🌾 ${num(n.carbs).toFixed(1)}g C</span>
+            <span>🥑 ${num(n.fat).toFixed(1)}g F</span>
           </div>
           <p class="text-muted" style="font-size:0.8rem;margin-top:0.5rem">Per 100g</p>
-          <button class="btn btn-primary" style="margin-top:0.75rem;width:100%" onclick="useBarcodeFood(${JSON.stringify(d).replace(/"/g,'&quot;')})">
+          <button class="btn btn-primary" style="margin-top:0.75rem;width:100%" onclick="useBarcodeFood(window._barcodeFood)">
             Use This Food
           </button>
         </div>`;
@@ -809,26 +821,27 @@ async function analyzeImage(input) {
     const r = await fetch('/api/meal/image', {method:'POST', body: formData});
     const d = await r.json();
     if (d.error) {
-      document.getElementById('imageModalBody').innerHTML = `<p style="color:var(--accent-red);padding:1rem">${d.error}</p>`;
+      document.getElementById('imageModalBody').innerHTML = `<p style="color:var(--accent-red);padding:1rem">${esc(d.error)}</p>`;
       return;
     }
     const en = d.estimated_nutrition || {};
+    window._imageFood = d;
     document.getElementById('imageModalBody').innerHTML = `
       <div style="padding:0.5rem">
-        <h4 style="margin-bottom:0.5rem">${d.meal_name || 'Meal'}</h4>
-        <p class="text-muted" style="margin-bottom:1rem">${d.description || ''}</p>
-        ${d.identified_foods?.length ? `<p style="font-size:0.85rem;margin-bottom:0.5rem"><strong>Identified:</strong> ${d.identified_foods.join(', ')}</p>` : ''}
-        <p style="font-size:0.85rem;margin-bottom:0.5rem"><strong>Serving:</strong> ${d.serving_estimate || '1 serving'}</p>
+        <h4 style="margin-bottom:0.5rem">${esc(d.meal_name || 'Meal')}</h4>
+        <p class="text-muted" style="margin-bottom:1rem">${esc(d.description || '')}</p>
+        ${d.identified_foods?.length ? `<p style="font-size:0.85rem;margin-bottom:0.5rem"><strong>Identified:</strong> ${esc(d.identified_foods.join(', '))}</p>` : ''}
+        <p style="font-size:0.85rem;margin-bottom:0.5rem"><strong>Serving:</strong> ${esc(d.serving_estimate || '1 serving')}</p>
         <div class="preview-macros" style="margin-bottom:1rem">
           <span>🔥 ~${Math.round(en.calories||0)} kcal</span>
           <span>💪 ~${Math.round(en.protein||0)}g P</span>
           <span>🌾 ~${Math.round(en.carbs||0)}g C</span>
           <span>🥑 ~${Math.round(en.fat||0)}g F</span>
         </div>
-        ${d.health_notes ? `<p style="font-size:0.85rem;color:var(--accent-green);margin-bottom:0.5rem">${d.health_notes}</p>` : ''}
-        ${d.suggestions ? `<p style="font-size:0.85rem;color:var(--accent-amber)">${d.suggestions}</p>` : ''}
+        ${d.health_notes ? `<p style="font-size:0.85rem;color:var(--accent-green);margin-bottom:0.5rem">${esc(d.health_notes)}</p>` : ''}
+        ${d.suggestions ? `<p style="font-size:0.85rem;color:var(--accent-amber)">${esc(d.suggestions)}</p>` : ''}
         <button class="btn btn-primary" style="width:100%;margin-top:1rem"
-          onclick="useImageFood(${JSON.stringify(d).replace(/"/g,'&quot;')})">
+          onclick="useImageFood(window._imageFood)">
           Log This Meal
         </button>
       </div>`;

@@ -229,6 +229,10 @@ if _USE_FIREBASE:
                     .where("date", "==", str(date.today())).limit(1).stream())
         return _mind_row(docs[0]) if docs else None
 
+    def get_mindfulness_minutes_today():
+        docs = _db().collection("mindfulness_logs").where("date", "==", str(date.today())).stream()
+        return sum(_mind_row(d).duration_minutes or 0 for d in docs)
+
     def get_mindfulness_logs(limit=20):
         docs = list(_db().collection("mindfulness_logs")
                     .order_by("created_at", direction="DESCENDING").limit(limit).stream())
@@ -345,6 +349,7 @@ if _USE_FIREBASE:
 #  SQLAlchemy / SQLite backend  (local dev + existing test suite)
 # ─────────────────────────────────────────────────────────────────────────────
 else:
+    from flask import abort
     from database import db as _db_sa
     from models import (
         UserProfile, FoodLog, MindfulnessLog, WeightLog,
@@ -372,12 +377,25 @@ else:
                 _db_sa.session.add(UserProfile())
                 _db_sa.session.commit()
 
+    def _get_or_404(model, row_id):
+        """Fetch a row by id; a missing or non-numeric id is a 404, not a 500."""
+        try:
+            row = _db_sa.session.get(model, int(row_id))
+        except (TypeError, ValueError):
+            row = None
+        if row is None:
+            abort(404)
+        return row
+
     # Profile
     def get_profile():
         return UserProfile.query.first()
 
     def save_profile(updates):
         profile = UserProfile.query.first()
+        if profile is None:
+            profile = UserProfile()
+            _db_sa.session.add(profile)
         for k, v in updates.items():
             setattr(profile, k, v)
         _db_sa.session.commit()
@@ -403,7 +421,7 @@ else:
         return str(log.id)
 
     def delete_food_log(log_id):
-        log = FoodLog.query.get_or_404(int(log_id))
+        log = _get_or_404(FoodLog, log_id)
         _db_sa.session.delete(log)
         _db_sa.session.commit()
 
@@ -435,7 +453,7 @@ else:
         return str(log.id)
 
     def delete_water_log(log_id):
-        log = WaterLog.query.get_or_404(int(log_id))
+        log = _get_or_404(WaterLog, log_id)
         _db_sa.session.delete(log)
         _db_sa.session.commit()
 
@@ -465,6 +483,11 @@ else:
     def get_mindfulness_today():
         return MindfulnessLog.query.filter_by(date=date.today()).first()
 
+    def get_mindfulness_minutes_today():
+        total = _db_sa.session.query(_db_sa.func.sum(MindfulnessLog.duration_minutes)).filter(
+            MindfulnessLog.date == date.today()).scalar()
+        return int(total or 0)
+
     def get_mindfulness_logs(limit=20):
         return MindfulnessLog.query.order_by(
             MindfulnessLog.created_at.desc()
@@ -487,7 +510,7 @@ else:
         return str(log.id)
 
     def delete_mindfulness_log(log_id):
-        log = MindfulnessLog.query.get_or_404(int(log_id))
+        log = _get_or_404(MindfulnessLog, log_id)
         _db_sa.session.delete(log)
         _db_sa.session.commit()
 
@@ -519,7 +542,7 @@ else:
         return str(recipe.id)
 
     def delete_saved_recipe(recipe_id):
-        recipe = SavedRecipe.query.get_or_404(int(recipe_id))
+        recipe = _get_or_404(SavedRecipe, recipe_id)
         _db_sa.session.delete(recipe)
         _db_sa.session.commit()
 
@@ -534,7 +557,7 @@ else:
         return str(item.id)
 
     def delete_pantry_item(item_id):
-        item = PantryItem.query.get_or_404(int(item_id))
+        item = _get_or_404(PantryItem, item_id)
         _db_sa.session.delete(item)
         _db_sa.session.commit()
 

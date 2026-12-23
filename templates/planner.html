@@ -152,10 +152,10 @@ function renderPlan(data) {
   document.getElementById('planDescription').textContent = data.plan_summary || '';
   const targets = data.daily_targets || {};
   document.getElementById('planTargets').innerHTML = [
-    targets.calories ? `<div class="stat-pill">🔥 ${targets.calories} kcal</div>` : '',
-    targets.protein ? `<div class="stat-pill">💪 ${targets.protein}g protein</div>` : '',
-    targets.carbs ? `<div class="stat-pill">🌾 ${targets.carbs}g carbs</div>` : '',
-    targets.fat ? `<div class="stat-pill">🥑 ${targets.fat}g fat</div>` : ''
+    targets.calories ? `<div class="stat-pill">🔥 ${esc(targets.calories)} kcal</div>` : '',
+    targets.protein ? `<div class="stat-pill">💪 ${esc(targets.protein)}g protein</div>` : '',
+    targets.carbs ? `<div class="stat-pill">🌾 ${esc(targets.carbs)}g carbs</div>` : '',
+    targets.fat ? `<div class="stat-pill">🥑 ${esc(targets.fat)}g fat</div>` : ''
   ].join('');
 
   // Days
@@ -165,8 +165,8 @@ function renderPlan(data) {
   container.innerHTML = days.map((day, di) => `
     <div class="card plan-day-card" style="margin-bottom:1rem">
       <div class="plan-day-header">
-        <h3 class="card-title">${day.day}</h3>
-        ${day.nutrition_highlight ? `<span class="badge badge-green">${day.nutrition_highlight}</span>` : ''}
+        <h3 class="card-title">${esc(day.day)}</h3>
+        ${day.nutrition_highlight ? `<span class="badge badge-green">${esc(day.nutrition_highlight)}</span>` : ''}
         ${day.daily_total ? `<span class="badge badge-ghost">
           ${day.daily_total.calories || 0} kcal · ${day.daily_total.protein || 0}g protein
         </span>` : ''}
@@ -180,7 +180,7 @@ function renderPlan(data) {
             <div class="plan-meal-icon">${mealEmojis[mealType] || '🍽️'}</div>
             <div class="plan-meal-info">
               <div class="plan-meal-type">${mealType.charAt(0).toUpperCase()+mealType.slice(1)}</div>
-              <div class="plan-meal-name">${meal.name}</div>
+              <div class="plan-meal-name">${esc(meal.name)}</div>
               <div class="plan-meal-desc">${meal.description || ''}</div>
             </div>
             <div class="plan-meal-stats">
@@ -226,11 +226,11 @@ async function openRecipeModal(mealJson) {
     document.getElementById('modalName').textContent = data.name || meal.name;
 
     const meta = [
-      data.servings ? `👥 ${data.servings} servings` : '',
-      data.prep_time ? `⏱ Prep: ${data.prep_time}` : '',
-      data.cook_time ? `🔥 Cook: ${data.cook_time}` : '',
-      data.calories_per_serving ? `⚡ ${data.calories_per_serving} kcal` : '',
-      data.protein_per_serving ? `💪 ${data.protein_per_serving}g protein` : ''
+      data.servings ? `👥 ${esc(data.servings)} servings` : '',
+      data.prep_time ? `⏱ Prep: ${esc(data.prep_time)}` : '',
+      data.cook_time ? `🔥 Cook: ${esc(data.cook_time)}` : '',
+      data.calories_per_serving ? `⚡ ${esc(data.calories_per_serving)} kcal` : '',
+      data.protein_per_serving ? `💪 ${esc(data.protein_per_serving)}g protein` : ''
     ].filter(Boolean);
     document.getElementById('modalMeta').innerHTML = meta.map(m =>
       `<span class="stat-pill" style="font-size:11px">${m}</span>`
@@ -261,7 +261,7 @@ async function openRecipeModal(mealJson) {
     if (data.tips) {
       document.getElementById('modalTip').innerHTML = `
         <div style="padding:12px 14px;background:rgba(0,212,170,0.07);border:1px solid rgba(0,212,170,0.25);border-radius:8px;font-size:13px;color:var(--text-secondary)">
-          💡 <strong style="color:var(--accent-teal)">Tip:</strong> ${data.tips}
+          💡 <strong style="color:var(--accent-teal)">Tip:</strong> ${esc(data.tips)}
         </div>`;
     } else {
       document.getElementById('modalTip').innerHTML = '';

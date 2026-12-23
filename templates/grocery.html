@@ -103,10 +103,10 @@ function renderPantryList() {
   empty.style.display = 'none';
   clearBtn.style.display = '';
   list.innerHTML = pantryItems.map(item => `
-    <div class="pantry-chip" data-id="${item.id}">
-      <span class="pantry-chip-name">${item.name}</span>
-      ${item.quantity ? `<span class="pantry-chip-qty">${item.quantity}</span>` : ''}
-      <button class="pantry-chip-del" onclick="removePantryItem('${item.id}')" title="Remove">×</button>
+    <div class="pantry-chip" data-id="${esc(item.id)}">
+      <span class="pantry-chip-name">${esc(item.name)}</span>
+      ${item.quantity ? `<span class="pantry-chip-qty">${esc(item.quantity)}</span>` : ''}
+      <button class="pantry-chip-del" onclick="removePantryItem('${esc(item.id)}')" title="Remove">×</button>
     </div>
   `).join('');
 }
@@ -148,7 +148,7 @@ function cookFromPantry() {
     showToast('Add some ingredients to your pantry first!', 'error');
     return;
   }
-  const names = pantryItems.map(i => i.name + (i.quantity ? ` (${i.quantity})` : ''));
+  const names = pantryItems.map(i => i.name + (i.quantity ? ` (${esc(i.quantity)})` : ''));
   window.location.href = `/recipes?pantry=${encodeURIComponent(names.join(','))}`;
 }
 
@@ -199,7 +199,7 @@ function renderGrocery(data) {
   container.innerHTML = categories.map((cat, ci) => `
     <div class="card grocery-card" style="margin-bottom:1rem">
       <div class="card-header">
-        <h3 class="card-title">${cat.emoji || '🛒'} ${cat.name}</h3>
+        <h3 class="card-title">${cat.emoji || '🛒'} ${esc(cat.name)}</h3>
         <span class="badge badge-ghost">${(cat.items||[]).length} items</span>
       </div>
       <div class="grocery-items">
@@ -208,9 +208,9 @@ function renderGrocery(data) {
           return `
           <label class="grocery-item" for="${id}">
             <input type="checkbox" id="${id}" class="grocery-check"
-              onchange="toggleItem(this, '${item.name}')">
+              data-name="${esc(item.name)}" onchange="toggleItem(this, this.dataset.name)">
             <div class="grocery-item-info">
-              <span class="grocery-item-name">${item.name}</span>
+              <span class="grocery-item-name">${esc(item.name)}</span>
               <span class="grocery-item-amount">${item.amount || ''}</span>
             </div>
             ${item.priority === 'high' ? '<span class="badge badge-amber">Priority</span>' : ''}

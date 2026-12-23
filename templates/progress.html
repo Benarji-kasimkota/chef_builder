@@ -21,7 +21,7 @@
 </div>
 
 <!-- Summary stats -->
-<div class="stats-grid" id="summaryStats" style="margin-bottom:1.5rem">
+<div class="stats-grid stats-grid-4" id="summaryStats" style="margin-bottom:1.5rem">
   <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-value" id="daysLogged">—</div><div class="stat-label">Days Logged</div></div>
   <div class="stat-card"><div class="stat-icon">🔥</div><div class="stat-value" id="avgCal">—</div><div class="stat-label">Avg Calories</div></div>
   <div class="stat-card"><div class="stat-icon">💪</div><div class="stat-value" id="avgProtein">—</div><div class="stat-label">Avg Protein</div></div>
@@ -125,10 +125,10 @@
 let calChart, macroChart, waterChart, weightChart;
 const CHART_DEFAULTS = {
   responsive: true, maintainAspectRatio: false,
-  plugins: { legend: { labels: { color: 'var(--text-secondary)', font: { family: 'Inter' } } } },
+  plugins: { legend: { labels: { color: '#9fb0c3', font: { family: 'Inter' } } } },
   scales: {
-    x: { ticks: { color: 'var(--text-muted)', maxTicksLimit: 10 }, grid: { color: 'rgba(255,255,255,0.05)' } },
-    y: { ticks: { color: 'var(--text-muted)' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+    x: { ticks: { color: '#7d8da1', maxTicksLimit: 10 }, grid: { color: 'rgba(255,255,255,0.05)' } },
+    y: { ticks: { color: '#7d8da1' }, grid: { color: 'rgba(255,255,255,0.05)' } }
   }
 };
 
@@ -149,10 +149,12 @@ async function loadHistory() {
   document.getElementById('daysLogged').textContent = `${logged.length}/${history.length}`;
   const avgCal = logged.length ? Math.round(logged.reduce((s,d)=>s+d.calories,0)/logged.length) : 0;
   const avgProt = logged.length ? (logged.reduce((s,d)=>s+d.protein,0)/logged.length).toFixed(1) : 0;
-  const avgWater = Math.round(history.reduce((s,d)=>s+d.water_ml,0)/history.length);
+  // Average water over the days that have water logged, not every day in range
+  const waterDays = history.filter(d => d.water_ml > 0);
+  const avgWater = waterDays.length ? Math.round(waterDays.reduce((s,d)=>s+d.water_ml,0)/waterDays.length) : 0;
   document.getElementById('avgCal').textContent = avgCal ? `${avgCal} kcal` : '—';
   document.getElementById('avgProtein').textContent = avgProt ? `${avgProt}g` : '—';
-  document.getElementById('avgWater').textContent = avgWater ? `${Math.round(avgWater/100)/10}L` : '—';
+  document.getElementById('avgWater').textContent = avgWater ? (avgWater >= 1000 ? `${(avgWater/1000).toFixed(1)}L` : `${avgWater} ml`) : '—';
   document.getElementById('calTarget').textContent = `Target: ${rda.calories} kcal`;
 
   // Calorie chart
@@ -258,7 +260,7 @@ async function loadWeeklyReport() {
     const r = await fetch('/api/weekly-report');
     const d = await r.json();
     if (d.report) {
-      reportDiv.innerHTML = marked(d.report);
+      reportDiv.innerHTML = renderMarkdown(d.report);
       reportDiv.style.display = 'block';
     } else {
       placeholder.textContent = d.error || 'Could not generate report.';
@@ -299,5 +301,4 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <!-- Marked.js for markdown rendering -->
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 {% endblock %}

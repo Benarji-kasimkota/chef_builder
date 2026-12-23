@@ -49,15 +49,17 @@
 </div>
 
 <!-- Today's Progress -->
-{% if today_log %}
+{% if today_sessions %}
 <div class="card today-mind-card">
   <div class="today-mind-header">
     <h3>Today's Practice ✅</h3>
-    <span class="mind-badge">{{ today_log.duration_minutes }} min</span>
+    <span class="mind-badge">{{ today_minutes }} min{% if today_sessions|length > 1 %} · {{ today_sessions|length }} sessions{% endif %}</span>
   </div>
-  <p>{{ today_log.activity_type|replace('_',' ')|title }} · Mood: {{ today_log.mood_before }} → {{ today_log.mood_after }}
-    {% if today_log.mood_after > today_log.mood_before %}📈{% elif today_log.mood_after == today_log.mood_before %}→{% else %}📉{% endif %}</p>
-  {% if today_log.notes %}<p class="mind-notes">{{ today_log.notes }}</p>{% endif %}
+  {% for s in today_sessions|reverse %}
+  <p>{{ s.activity_type|replace('_',' ')|title }} · {{ s.duration_minutes }} min · Mood {{ s.mood_before }} → {{ s.mood_after }}
+    {% if s.mood_after > s.mood_before %}📈{% elif s.mood_after < s.mood_before %}📉{% endif %}</p>
+  {% if s.notes %}<p class="mind-notes">{{ s.notes }}</p>{% endif %}
+  {% endfor %}
 </div>
 {% endif %}
 

@@ -117,7 +117,7 @@ def _generate(prompt: str, system: str = None) -> str:
             temperature=0.7,
         )
     )
-    return response.text
+    return response.text or ""
 
 
 def _chat(messages: list, system: str = None) -> str:
@@ -140,7 +140,7 @@ def _chat(messages: list, system: str = None) -> str:
             temperature=0.8,
         )
     )
-    return response.text
+    return response.text or ""
 
 
 def _generate_with_image(prompt: str, image_data: str, mime_type: str) -> str:
@@ -155,7 +155,30 @@ def _generate_with_image(prompt: str, image_data: str, mime_type: str) -> str:
         ],
         config=types.GenerateContentConfig(temperature=0.5)
     )
-    return response.text
+    return response.text or ""
+
+
+def _extract_json(text, fallback=None):
+    """Pull the JSON object out of a model reply.
+
+    Handles ```json fences, leading/trailing prose and trailing commas.
+    Returns `fallback` (or raises ValueError when no fallback is given)
+    instead of letting a JSONDecodeError turn into a 500.
+    """
+    text = text or ""
+    match = re.search(r'\{.*\}', text, re.DOTALL)
+    if match:
+        raw = match.group()
+        for candidate in (raw, re.sub(r',\s*([}\]])', r'\1', raw)):
+            try:
+                data = json.loads(candidate)
+                if isinstance(data, dict):
+                    return data
+            except json.JSONDecodeError:
+                continue
+    if fallback is not None:
+        return fallback
+    raise ValueError("The AI returned an unexpected response. Please try again.")
 
 
 # ── Public AI functions ────────────────────────────────────────────────────
@@ -288,14 +311,11 @@ Return a JSON object with this exact structure:
 Be as accurate as possible based on visual portion sizes."""
 
     text = _generate_with_image(prompt, image_data, mime_type)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {
+    return _extract_json(text, {
         "meal_name": "Unknown meal", "description": text, "identified_foods": [],
         "estimated_nutrition": {"calories": 0, "protein": 0, "carbs": 0, "fat": 0, "fiber": 0},
         "serving_estimate": "unknown", "health_notes": "", "suggestions": ""
-    }
+    })
 
 
 def get_daily_insight(today_nutrition: dict, deficiencies: dict, profile: dict) -> str:
@@ -394,10 +414,7 @@ Return a JSON grocery list organized by category:
 Include 4-6 items per category. Prioritize items that address nutrient gaps."""
 
     text = _generate(prompt)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {"categories": [], "total_estimated_cost": "Unknown"}
+    return _extract_json(text, {"categories": [], "total_estimated_cost": "Unknown"})
 
 
 def generate_meal_plan(profile: dict, today_nutrition: dict, deficiencies: dict,
@@ -439,10 +456,7 @@ Return a JSON meal plan:
 Generate all {days} days. Keep meals practical and delicious."""
 
     text = _generate(prompt)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {"days": [], "plan_summary": "Could not generate plan", "daily_targets": {}}
+    return _extract_json(text, {"days": [], "plan_summary": "Could not generate plan", "daily_targets": {}})
 
 
 def get_meal_recipe(meal_name: str, meal_description: str = "", dietary_preference: str = "omnivore") -> dict:
@@ -468,10 +482,7 @@ Return JSON only:
   "tips": "Optional pro tip or substitution suggestion."
 }}"""
     text = _generate(prompt)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {"name": meal_name, "ingredients": [], "steps": ["Recipe details unavailable."], "tips": ""}
+    return _extract_json(text, {"name": meal_name, "ingredients": [], "steps": ["Recipe details unavailable."], "tips": ""})
 
 
 def generate_from_ingredients(ingredients: list, dietary_prefs: str = "",
@@ -516,10 +527,7 @@ Be creative — cover different cuisines, cooking methods, meal types (breakfast
 Include both simple 2-ingredient recipes and complex multi-ingredient ones."""
 
     text = _generate(prompt)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {"total_combinations": 0, "recipes": []}
+    return _extract_json(text, {"total_combinations": 0, "recipes": []})
 
 
 def generate_recipe_variations(recipe_name: str, base_ingredients: str = "",
@@ -568,10 +576,7 @@ Return JSON with all variations:
 }}"""
 
     text = _generate(prompt)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {"original": recipe_name, "total_variations": 0, "variations": []}
+    return _extract_json(text, {"original": recipe_name, "total_variations": 0, "variations": []})
 
 
 def check_ayurvedic_compatibility(ingredients: list, dosha: str = "") -> dict:
@@ -650,12 +655,9 @@ Return JSON:
 }}"""
 
     text = _generate(prompt)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {"overall_compatibility": "Unknown", "nishidda_warnings": [],
+    return _extract_json(text, {"overall_compatibility": "Unknown", "nishidda_warnings": [],
             "viruddhahara_flags": [], "shuddha_classification": [],
-            "dosha_analysis": {}, "optimal_preparation": {}}
+            "dosha_analysis": {}, "optimal_preparation": {}})
 
 
 def get_dosha_recipes(dosha: str, dietary_pref: str = "", season: str = "") -> dict:
@@ -696,10 +698,7 @@ Return JSON:
 }}"""
 
     text = _generate(prompt)
-    match = re.search(r'\{.*\}', text, re.DOTALL)
-    if match:
-        return json.loads(match.group())
-    return {"dosha": dosha, "recipes": [], "foods_to_favor": [], "foods_to_avoid": []}
+    return _extract_json(text, {"dosha": dosha, "recipes": [], "foods_to_favor": [], "foods_to_avoid": []})
 
 
 def calculate_dish_nutrition(dish_name: str, ingredients: list,
