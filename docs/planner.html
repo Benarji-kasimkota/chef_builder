@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<script src="demo-data.js"></script><script src="demo-api.js"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<title>Meal Planner — Chef Builder</title>
+<!-- PWA -->
+<link rel="manifest" href="static/manifest.json"/>
+<meta name="theme-color" content="#0f1117"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<link rel="apple-touch-icon" href="static/icon-192.png"/>
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<!-- Third-party scripts: pinned versions + Subresource Integrity -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script>
+// Escape text before putting it into innerHTML (food names from USDA /
+// Open Food Facts and AI output are third-party data).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Markdown from the AI, sanitized so it can't inject scripts or handlers.
+function renderMarkdown(md) {
+  const html = window.marked ? marked.parse(String(md ?? ''), { breaks: true, gfm: true }) : esc(md);
+  return window.DOMPurify ? DOMPurify.sanitize(html) : esc(md);
+}
+// Readable chart text on the dark theme
+if (window.Chart) {
+  Chart.defaults.color = '#9fb0c3';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family = "'Inter', sans-serif";
+}
+</script>
+<link rel="stylesheet" href="static/css/style.css"/>
+
+</head>
+<body>
+<!-- Ambient background -->
+<div class="ambient-bg">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">🍃</div>
+    <span class="brand-text">Chef<span class="accent">Builder</span></span>
+  </div>
+  <div class="sidebar-nav">
+    <a href="index.html" class="nav-item ">
+      <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
+    </a>
+    <a href="log.html" class="nav-item ">
+      <i data-lucide="utensils"></i><span>Food Log</span>
+    </a>
+    <a href="chat.html" class="nav-item ">
+      <i data-lucide="bot"></i><span>AI Coach</span>
+    </a>
+    <a href="recipes.html" class="nav-item ">
+      <i data-lucide="chef-hat"></i><span>Recipes</span>
+    </a>
+    <a href="planner.html" class="nav-item active">
+      <i data-lucide="calendar-days"></i><span>Meal Planner</span>
+    </a>
+    <a href="grocery.html" class="nav-item ">
+      <i data-lucide="shopping-cart"></i><span>Grocery List</span>
+    </a>
+    <a href="mindfulness.html" class="nav-item ">
+      <i data-lucide="brain"></i><span>Mindfulness</span>
+    </a>
+    <a href="progress.html" class="nav-item ">
+      <i data-lucide="trending-up"></i><span>Progress</span>
+    </a>
+    <div class="nav-divider"></div>
+    <a href="profile.html" class="nav-item ">
+      <i data-lucide="user-circle"></i><span>Profile</span>
+    </a>
+  </div>
+  <div class="sidebar-footer">
+    <!-- Dark mode toggle -->
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+      <i data-lucide="moon" id="themeIconDark"></i>
+      <i data-lucide="sun" id="themeIconLight" style="display:none"></i>
+      <span id="themeLabel">Dark Mode</span>
+    </button>
+    <div class="ai-badge">
+      <i data-lucide="sparkles"></i>
+      <span>Powered by Gemini AI</span>
+    </div>
+  </div>
+</nav>
+
+<!-- Mobile nav toggle -->
+<button class="nav-toggle" id="navToggle" aria-label="Toggle menu">
+  <i data-lucide="menu"></i>
+</button>
+<div class="nav-overlay" id="navOverlay"></div>
+
+<!-- Main content -->
+<main class="main-content" id="main">
+  
+<div class="page-header">
+  <div>
+    <p class="page-subtitle">AI-powered planning</p>
+    <h1 class="page-title">Meal <span class="accent">Planner</span></h1>
+  </div>
+</div>
+
+<!-- Generate Controls -->
+<div class="card" style="margin-bottom:1.5rem">
+  <h3 class="card-title" style="margin-bottom:1rem"><i data-lucide="wand-2"></i> Generate Your Plan</h3>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">Plan Duration</label>
+      <select id="planDays" class="input">
+        <option value="3">3 Days</option>
+        <option value="5">5 Days</option>
+        <option value="7" selected>7 Days (Full Week)</option>
+      </select>
+    </div>
+    <div class="form-group" style="flex:2">
+      <label class="form-label">Special Preferences</label>
+      <input type="text" id="planPrefs" class="input" placeholder="e.g. high protein, budget-friendly, quick meals under 30 min">
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:1rem">
+    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text-secondary)">
+      <input type="checkbox" id="usePantry" style="accent-color:var(--accent-teal);width:16px;height:16px">
+      <i data-lucide="package-open" style="width:15px;height:15px"></i>
+      Plan around my pantry <span id="pantryCount" style="color:var(--accent-teal);font-weight:600"></span>
+    </label>
+  </div>
+  <button class="btn btn-primary" onclick="generatePlan()" id="generateBtn">
+    <i data-lucide="sparkles"></i> Generate Meal Plan
+  </button>
+</div>
+
+<!-- Loading state -->
+<div id="planLoading" style="display:none" class="card" style="text-align:center;padding:3rem">
+  <div style="text-align:center;padding:2rem;color:var(--text-muted)">
+    <div style="font-size:3rem;margin-bottom:1rem">🧑‍🍳</div>
+    <p style="font-size:1.1rem">NutriAI is crafting your personalized meal plan...</p>
+    <p style="font-size:0.85rem;margin-top:0.5rem">This takes about 15-20 seconds</p>
+  </div>
+</div>
+
+<!-- Plan Summary -->
+<div id="planSummary" style="display:none" class="card" style="margin-bottom:1.5rem">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem">
+    <div>
+      <h3 class="card-title"><i data-lucide="clipboard-list"></i> Your Meal Plan</h3>
+      <p id="planDescription" class="text-muted" style="margin-top:0.25rem"></p>
+    </div>
+    <div style="display:flex;gap:0.75rem;flex-wrap:wrap" id="planTargets"></div>
+  </div>
+</div>
+
+<!-- Plan Days -->
+<div id="planDaysContainer"></div>
+
+<!-- Empty state -->
+<div id="planEmpty" class="card" style="text-align:center;padding:3rem">
+  <div style="font-size:4rem;margin-bottom:1rem">📅</div>
+  <h3 style="margin-bottom:0.5rem">No meal plan yet</h3>
+  <p class="text-muted">Click "Generate Meal Plan" to get a personalized AI-powered plan based on your nutritional needs.</p>
+</div>
+
+<!-- Recipe Modal -->
+<div id="recipeModal" style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);padding:20px;overflow-y:auto" onclick="if(event.target===this)closeRecipeModal()">
+  <div style="max-width:600px;margin:40px auto;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden">
+    <div style="padding:24px 24px 0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+      <div style="flex:1">
+        <div id="modalEmoji" style="font-size:2.5rem;line-height:1;margin-bottom:8px">🍽️</div>
+        <h2 id="modalName" style="font-size:1.3rem;font-weight:700;color:var(--text-primary);margin:0 0 8px"></h2>
+        <div id="modalMeta" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+      </div>
+      <button onclick="closeRecipeModal()" style="flex-shrink:0;background:rgba(255,255,255,0.06);border:1px solid var(--border);border-radius:50%;width:36px;height:36px;cursor:pointer;color:var(--text-secondary);font-size:18px;display:flex;align-items:center;justify-content:center">✕</button>
+    </div>
+    <div id="modalLoading" style="padding:40px 24px;text-align:center;color:var(--text-muted)">
+      <div style="font-size:2.5rem;margin-bottom:12px">👨‍🍳</div>
+      <p>Fetching recipe instructions…</p>
+    </div>
+    <div id="modalContent" style="display:none;padding:0 24px 24px">
+      <div id="modalIngredients" style="margin-top:20px"></div>
+      <div id="modalSteps" style="margin-top:20px"></div>
+      <div id="modalTip" style="margin-top:16px"></div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- Mobile bottom nav -->
+<nav class="mobile-nav">
+  <a href="index.html" class="mobile-nav-item ">
+    <i data-lucide="layout-dashboard"></i><span>Home</span>
+  </a>
+  <a href="log.html" class="mobile-nav-item ">
+    <i data-lucide="utensils"></i><span>Log</span>
+  </a>
+  <a href="chat.html" class="mobile-nav-item ">
+    <i data-lucide="bot"></i><span>AI</span>
+  </a>
+  <a href="progress.html" class="mobile-nav-item ">
+    <i data-lucide="trending-up"></i><span>Progress</span>
+  </a>
+  <a href="planner.html" class="mobile-nav-item active">
+    <i data-lucide="calendar-days"></i><span>Plan</span>
+  </a>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+lucide.createIcons();
+
+// Nav toggle
+document.getElementById('navToggle')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('navOverlay').classList.toggle('visible');
+});
+document.getElementById('navOverlay')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('navOverlay').classList.remove('visible');
+});
+
+// Toast
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast-${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Dark/Light mode
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  const dark = document.getElementById('themeIconDark');
+  const light = document.getElementById('themeIconLight');
+  const label = document.getElementById('themeLabel');
+  if (theme === 'light') {
+    dark.style.display = 'none';
+    light.style.display = 'inline';
+    label.textContent = 'Light Mode';
+  } else {
+    dark.style.display = 'inline';
+    light.style.display = 'none';
+    label.textContent = 'Dark Mode';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// Apply saved theme on load
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  applyTheme(saved);
+})();
+
+// PWA service worker
+if ('serviceWorker' in navigator) {
+  Promise.resolve().catch(() => {});
+}
+</script>
+
+<script>
+let plannerPantry = [];
+
+async function loadPlannerPantry() {
+  const r = await fetch('/api/pantry');
+  plannerPantry = await r.json();
+  const count = plannerPantry.length;
+  const countEl = document.getElementById('pantryCount');
+  if (count) countEl.textContent = `(${count} items)`;
+}
+
+async function generatePlan() {
+  const days = document.getElementById('planDays').value;
+  let prefs = document.getElementById('planPrefs').value;
+  const usePantry = document.getElementById('usePantry').checked;
+  if (usePantry && plannerPantry.length) {
+    const pantryStr = plannerPantry.map(i => i.name).join(', ');
+    prefs = `Use these pantry ingredients: ${pantryStr}. ${prefs}`.trim();
+  }
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  document.getElementById('planEmpty').style.display = 'none';
+  document.getElementById('planSummary').style.display = 'none';
+  document.getElementById('planDaysContainer').innerHTML = '';
+  document.getElementById('planLoading').style.display = 'block';
+
+  try {
+    const r = await fetch('/api/meal-plan/generate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({days: parseInt(days), preferences: prefs})
+    });
+    const data = await r.json();
+    document.getElementById('planLoading').style.display = 'none';
+
+    if (data.error) {
+      showToast(data.error, 'error');
+      document.getElementById('planEmpty').style.display = 'block';
+      return;
+    }
+
+    renderPlan(data);
+  } catch(e) {
+    document.getElementById('planLoading').style.display = 'none';
+    document.getElementById('planEmpty').style.display = 'block';
+    showToast('Failed to generate plan. Please try again.', 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Lookup table so we never embed JSON inside onclick attributes
+const _planMeals = {};
+
+function renderPlan(data) {
+  // Summary
+  document.getElementById('planSummary').style.display = 'block';
+  document.getElementById('planDescription').textContent = data.plan_summary || '';
+  const targets = data.daily_targets || {};
+  document.getElementById('planTargets').innerHTML = [
+    targets.calories ? `<div class="stat-pill">🔥 ${esc(targets.calories)} kcal</div>` : '',
+    targets.protein ? `<div class="stat-pill">💪 ${esc(targets.protein)}g protein</div>` : '',
+    targets.carbs ? `<div class="stat-pill">🌾 ${esc(targets.carbs)}g carbs</div>` : '',
+    targets.fat ? `<div class="stat-pill">🥑 ${esc(targets.fat)}g fat</div>` : ''
+  ].join('');
+
+  // Days
+  const container = document.getElementById('planDaysContainer');
+  const mealEmojis = {breakfast:'🌅', lunch:'☀️', dinner:'🌙', snack:'🍎'};
+  const days = data.days || [];
+  container.innerHTML = days.map((day, di) => `
+    <div class="card plan-day-card" style="margin-bottom:1rem">
+      <div class="plan-day-header">
+        <h3 class="card-title">${esc(day.day)}</h3>
+        ${day.nutrition_highlight ? `<span class="badge badge-green">${esc(day.nutrition_highlight)}</span>` : ''}
+        ${day.daily_total ? `<span class="badge badge-ghost">
+          ${day.daily_total.calories || 0} kcal · ${day.daily_total.protein || 0}g protein
+        </span>` : ''}
+      </div>
+      <div class="plan-meals">
+        ${Object.entries(day.meals || {}).map(([mealType, meal]) => {
+          const key = `d${di}-${mealType}`;
+          _planMeals[key] = meal;
+          return `
+          <div class="plan-meal-item" onclick="_openMeal('${key}')" style="cursor:pointer" title="Tap for recipe">
+            <div class="plan-meal-icon">${mealEmojis[mealType] || '🍽️'}</div>
+            <div class="plan-meal-info">
+              <div class="plan-meal-type">${mealType.charAt(0).toUpperCase()+mealType.slice(1)}</div>
+              <div class="plan-meal-name">${esc(meal.name)}</div>
+              <div class="plan-meal-desc">${meal.description || ''}</div>
+            </div>
+            <div class="plan-meal-stats">
+              <span>${meal.calories || 0} kcal</span>
+              <span>${meal.protein || 0}g P</span>
+              <span>${meal.prep_time || ''}</span>
+              <span style="color:var(--accent-teal);font-size:11px">📖 Recipe</span>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  `).join('');
+  lucide.createIcons();
+}
+
+function _openMeal(key) {
+  const meal = _planMeals[key];
+  if (meal) openRecipeModal(meal);
+}
+
+async function openRecipeModal(mealJson) {
+  const meal = typeof mealJson === 'string' ? JSON.parse(mealJson) : mealJson;
+  const modal = document.getElementById('recipeModal');
+  document.getElementById('modalEmoji').textContent = '🍽️';
+  document.getElementById('modalName').textContent = meal.name || 'Recipe';
+  document.getElementById('modalMeta').innerHTML = '';
+  document.getElementById('modalLoading').style.display = 'block';
+  document.getElementById('modalContent').style.display = 'none';
+  modal.style.display = 'block';
+  document.body.style.overflow = 'hidden';
+
+  try {
+    const r = await fetch('/api/meal-recipe', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({name: meal.name, description: meal.description || ''})
+    });
+    const data = await r.json();
+    if (data.error) throw new Error(data.error);
+
+    document.getElementById('modalEmoji').textContent = data.emoji || '🍽️';
+    document.getElementById('modalName').textContent = data.name || meal.name;
+
+    const meta = [
+      data.servings ? `👥 ${esc(data.servings)} servings` : '',
+      data.prep_time ? `⏱ Prep: ${esc(data.prep_time)}` : '',
+      data.cook_time ? `🔥 Cook: ${esc(data.cook_time)}` : '',
+      data.calories_per_serving ? `⚡ ${esc(data.calories_per_serving)} kcal` : '',
+      data.protein_per_serving ? `💪 ${esc(data.protein_per_serving)}g protein` : ''
+    ].filter(Boolean);
+    document.getElementById('modalMeta').innerHTML = meta.map(m =>
+      `<span class="stat-pill" style="font-size:11px">${m}</span>`
+    ).join('');
+
+    const ings = data.ingredients || [];
+    document.getElementById('modalIngredients').innerHTML = ings.length ? `
+      <h4 style="color:var(--text-primary);margin-bottom:10px;font-size:0.9rem;font-weight:700;display:flex;align-items:center;gap:6px">
+        🛒 Ingredients
+      </h4>
+      <ul style="list-style:none;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        ${ings.map(i => `<li style="padding:6px 10px;background:rgba(255,255,255,0.04);border-radius:6px;font-size:13px;color:var(--text-secondary)">• ${i}</li>`).join('')}
+      </ul>` : '';
+
+    const steps = data.steps || [];
+    document.getElementById('modalSteps').innerHTML = steps.length ? `
+      <h4 style="color:var(--text-primary);margin-bottom:10px;font-size:0.9rem;font-weight:700">
+        👨‍🍳 Instructions
+      </h4>
+      <ol style="padding-left:0;margin:0;list-style:none;display:flex;flex-direction:column;gap:10px">
+        ${steps.map((s, idx) => `
+          <li style="display:flex;gap:12px;align-items:flex-start">
+            <span style="flex-shrink:0;width:26px;height:26px;border-radius:50%;background:rgba(0,212,170,0.15);border:1px solid var(--accent-teal);color:var(--accent-teal);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">${idx+1}</span>
+            <span style="font-size:13px;color:var(--text-secondary);padding-top:4px">${s.replace(/^Step \d+[:\-\s]*/i,'')}</span>
+          </li>`).join('')}
+      </ol>` : '';
+
+    if (data.tips) {
+      document.getElementById('modalTip').innerHTML = `
+        <div style="padding:12px 14px;background:rgba(0,212,170,0.07);border:1px solid rgba(0,212,170,0.25);border-radius:8px;font-size:13px;color:var(--text-secondary)">
+          💡 <strong style="color:var(--accent-teal)">Tip:</strong> ${esc(data.tips)}
+        </div>`;
+    } else {
+      document.getElementById('modalTip').innerHTML = '';
+    }
+
+    document.getElementById('modalLoading').style.display = 'none';
+    document.getElementById('modalContent').style.display = 'block';
+  } catch(e) {
+    document.getElementById('modalLoading').innerHTML = `
+      <div style="font-size:2rem;margin-bottom:12px">⚠️</div>
+      <p style="color:var(--accent-amber)">Could not load recipe. Please try again.</p>`;
+  }
+}
+
+function closeRecipeModal() {
+  document.getElementById('recipeModal').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeRecipeModal(); });
+
+window.addEventListener('DOMContentLoaded', () => {
+  lucide.createIcons();
+  loadPlannerPantry();
+});
+</script>
+
+<div id="demo-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;max-width:92vw;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(45,212,191,.5);border-radius:999px;padding:8px 16px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)">Demo with sample data. AI answers are pre-written, and changes reset when you reload. <a href="https://github.com/Benarji-kasimkota/chef_builder" style="color:#5eead4">Source code</a> <button onclick="this.parentNode.remove()" aria-label="Hide" style="background:none;border:0;color:#94a3b8;cursor:pointer;margin-left:6px">✕</button></div>
+</body>
+</html>

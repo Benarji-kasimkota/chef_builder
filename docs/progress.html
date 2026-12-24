@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<script src="demo-data.js"></script><script src="demo-api.js"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<title>Progress — Chef Builder</title>
+<!-- PWA -->
+<link rel="manifest" href="static/manifest.json"/>
+<meta name="theme-color" content="#0f1117"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<link rel="apple-touch-icon" href="static/icon-192.png"/>
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<!-- Third-party scripts: pinned versions + Subresource Integrity -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script>
+// Escape text before putting it into innerHTML (food names from USDA /
+// Open Food Facts and AI output are third-party data).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Markdown from the AI, sanitized so it can't inject scripts or handlers.
+function renderMarkdown(md) {
+  const html = window.marked ? marked.parse(String(md ?? ''), { breaks: true, gfm: true }) : esc(md);
+  return window.DOMPurify ? DOMPurify.sanitize(html) : esc(md);
+}
+// Readable chart text on the dark theme
+if (window.Chart) {
+  Chart.defaults.color = '#9fb0c3';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family = "'Inter', sans-serif";
+}
+</script>
+<link rel="stylesheet" href="static/css/style.css"/>
+
+</head>
+<body>
+<!-- Ambient background -->
+<div class="ambient-bg">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">🍃</div>
+    <span class="brand-text">Chef<span class="accent">Builder</span></span>
+  </div>
+  <div class="sidebar-nav">
+    <a href="index.html" class="nav-item ">
+      <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
+    </a>
+    <a href="log.html" class="nav-item ">
+      <i data-lucide="utensils"></i><span>Food Log</span>
+    </a>
+    <a href="chat.html" class="nav-item ">
+      <i data-lucide="bot"></i><span>AI Coach</span>
+    </a>
+    <a href="recipes.html" class="nav-item ">
+      <i data-lucide="chef-hat"></i><span>Recipes</span>
+    </a>
+    <a href="planner.html" class="nav-item ">
+      <i data-lucide="calendar-days"></i><span>Meal Planner</span>
+    </a>
+    <a href="grocery.html" class="nav-item ">
+      <i data-lucide="shopping-cart"></i><span>Grocery List</span>
+    </a>
+    <a href="mindfulness.html" class="nav-item ">
+      <i data-lucide="brain"></i><span>Mindfulness</span>
+    </a>
+    <a href="progress.html" class="nav-item active">
+      <i data-lucide="trending-up"></i><span>Progress</span>
+    </a>
+    <div class="nav-divider"></div>
+    <a href="profile.html" class="nav-item ">
+      <i data-lucide="user-circle"></i><span>Profile</span>
+    </a>
+  </div>
+  <div class="sidebar-footer">
+    <!-- Dark mode toggle -->
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+      <i data-lucide="moon" id="themeIconDark"></i>
+      <i data-lucide="sun" id="themeIconLight" style="display:none"></i>
+      <span id="themeLabel">Dark Mode</span>
+    </button>
+    <div class="ai-badge">
+      <i data-lucide="sparkles"></i>
+      <span>Powered by Gemini AI</span>
+    </div>
+  </div>
+</nav>
+
+<!-- Mobile nav toggle -->
+<button class="nav-toggle" id="navToggle" aria-label="Toggle menu">
+  <i data-lucide="menu"></i>
+</button>
+<div class="nav-overlay" id="navOverlay"></div>
+
+<!-- Main content -->
+<main class="main-content" id="main">
+  
+<div class="page-header">
+  <div>
+    <p class="page-subtitle">Your wellness journey</p>
+    <h1 class="page-title">Progress <span class="accent">Charts</span></h1>
+  </div>
+  <div style="display:flex;gap:0.5rem;align-items:center">
+    <select id="daysSelect" class="input" style="width:auto" onchange="loadHistory()">
+      <option value="7">7 days</option>
+      <option value="14">14 days</option>
+      <option value="30" selected>30 days</option>
+      <option value="60">60 days</option>
+      <option value="90">90 days</option>
+    </select>
+    <a href="export.csv" download class="btn btn-ghost">
+      <i data-lucide="download"></i> Export CSV
+    </a>
+  </div>
+</div>
+
+<!-- Summary stats -->
+<div class="stats-grid stats-grid-4" id="summaryStats" style="margin-bottom:1.5rem">
+  <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-value" id="daysLogged">—</div><div class="stat-label">Days Logged</div></div>
+  <div class="stat-card"><div class="stat-icon">🔥</div><div class="stat-value" id="avgCal">—</div><div class="stat-label">Avg Calories</div></div>
+  <div class="stat-card"><div class="stat-icon">💪</div><div class="stat-value" id="avgProtein">—</div><div class="stat-label">Avg Protein</div></div>
+  <div class="stat-card"><div class="stat-icon">💧</div><div class="stat-value" id="avgWater">—</div><div class="stat-label">Avg Water</div></div>
+</div>
+
+<!-- Calories Chart -->
+<div class="card" style="margin-bottom:1.5rem">
+  <div class="card-header">
+    <h3 class="card-title"><i data-lucide="flame"></i> Calorie Intake</h3>
+    <span class="badge badge-ghost" id="calTarget"></span>
+  </div>
+  <div style="position:relative;height:220px">
+    <canvas id="calChart"></canvas>
+  </div>
+</div>
+
+<!-- Macros Chart -->
+<div class="two-col-grid">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title"><i data-lucide="pie-chart"></i> Macros Over Time</h3>
+    </div>
+    <div style="position:relative;height:220px">
+      <canvas id="macroChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Water Chart -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title"><i data-lucide="droplets"></i> Water Intake</h3>
+    </div>
+    <div style="position:relative;height:220px">
+      <canvas id="waterChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Weight Chart -->
+<div class="card" style="margin-top:1.5rem">
+  <div class="card-header">
+    <h3 class="card-title"><i data-lucide="scale"></i> Weight Tracking</h3>
+    <button class="btn btn-sm btn-primary" onclick="openWeightModal()">
+      <i data-lucide="plus"></i> Log Weight
+    </button>
+  </div>
+  <div style="position:relative;height:220px">
+    <canvas id="weightChart"></canvas>
+  </div>
+  <p class="text-muted" style="text-align:center;font-size:0.8rem;margin-top:0.5rem" id="weightEmptyMsg" style="display:none">
+    Log your weight daily to see your progress trend
+  </p>
+</div>
+
+<!-- Weekly Report -->
+<div class="card" style="margin-top:1.5rem">
+  <div class="card-header">
+    <h3 class="card-title"><i data-lucide="sparkles"></i> Weekly AI Report</h3>
+    <button class="btn btn-sm btn-primary" onclick="loadWeeklyReport()" id="reportBtn">
+      <i data-lucide="refresh-cw"></i> Generate Report
+    </button>
+  </div>
+  <div id="weeklyReport" class="prose" style="display:none"></div>
+  <div id="reportLoading" style="display:none;text-align:center;padding:2rem;color:var(--text-muted)">
+    <i data-lucide="loader-2" style="animation:spin 1s linear infinite"></i>
+    <p>Analyzing your week...</p>
+  </div>
+  <p id="reportPlaceholder" class="text-muted" style="text-align:center;padding:1rem">
+    Click "Generate Report" to get your personalized weekly health summary.
+  </p>
+</div>
+
+<!-- Weight Log Modal -->
+<div class="modal-overlay" id="weightModal" style="display:none" onclick="if(event.target===this)closeWeightModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Log Today's Weight</h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeWeightModal()"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Weight (kg)</label>
+        <input type="number" id="weightInput" class="input" step="0.1" min="20" max="300" placeholder="e.g. 72.5">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes (optional)</label>
+        <input type="text" id="weightNotes" class="input" placeholder="e.g. after workout">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeWeightModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveWeight()">Save Weight</button>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- Mobile bottom nav -->
+<nav class="mobile-nav">
+  <a href="index.html" class="mobile-nav-item ">
+    <i data-lucide="layout-dashboard"></i><span>Home</span>
+  </a>
+  <a href="log.html" class="mobile-nav-item ">
+    <i data-lucide="utensils"></i><span>Log</span>
+  </a>
+  <a href="chat.html" class="mobile-nav-item ">
+    <i data-lucide="bot"></i><span>AI</span>
+  </a>
+  <a href="progress.html" class="mobile-nav-item active">
+    <i data-lucide="trending-up"></i><span>Progress</span>
+  </a>
+  <a href="planner.html" class="mobile-nav-item ">
+    <i data-lucide="calendar-days"></i><span>Plan</span>
+  </a>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+lucide.createIcons();
+
+// Nav toggle
+document.getElementById('navToggle')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('navOverlay').classList.toggle('visible');
+});
+document.getElementById('navOverlay')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('navOverlay').classList.remove('visible');
+});
+
+// Toast
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast-${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Dark/Light mode
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  const dark = document.getElementById('themeIconDark');
+  const light = document.getElementById('themeIconLight');
+  const label = document.getElementById('themeLabel');
+  if (theme === 'light') {
+    dark.style.display = 'none';
+    light.style.display = 'inline';
+    label.textContent = 'Light Mode';
+  } else {
+    dark.style.display = 'inline';
+    light.style.display = 'none';
+    label.textContent = 'Dark Mode';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// Apply saved theme on load
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  applyTheme(saved);
+})();
+
+// PWA service worker
+if ('serviceWorker' in navigator) {
+  Promise.resolve().catch(() => {});
+}
+</script>
+
+<script>
+let calChart, macroChart, waterChart, weightChart;
+const CHART_DEFAULTS = {
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { labels: { color: '#9fb0c3', font: { family: 'Inter' } } } },
+  scales: {
+    x: { ticks: { color: '#7d8da1', maxTicksLimit: 10 }, grid: { color: 'rgba(255,255,255,0.05)' } },
+    y: { ticks: { color: '#7d8da1' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+  }
+};
+
+async function loadHistory() {
+  const days = document.getElementById('daysSelect').value;
+  const r = await fetch(`/api/progress/history?days=${days}`);
+  const data = await r.json();
+  const history = data.history;
+  const rda = data.rda;
+
+  const labels = history.map(d => {
+    const dt = new Date(d.date + 'T00:00:00');
+    return `${dt.getMonth()+1}/${dt.getDate()}`;
+  });
+
+  // Summary stats
+  const logged = history.filter(d => d.has_data);
+  document.getElementById('daysLogged').textContent = `${logged.length}/${history.length}`;
+  const avgCal = logged.length ? Math.round(logged.reduce((s,d)=>s+d.calories,0)/logged.length) : 0;
+  const avgProt = logged.length ? (logged.reduce((s,d)=>s+d.protein,0)/logged.length).toFixed(1) : 0;
+  // Average water over the days that have water logged, not every day in range
+  const waterDays = history.filter(d => d.water_ml > 0);
+  const avgWater = waterDays.length ? Math.round(waterDays.reduce((s,d)=>s+d.water_ml,0)/waterDays.length) : 0;
+  document.getElementById('avgCal').textContent = avgCal ? `${avgCal} kcal` : '—';
+  document.getElementById('avgProtein').textContent = avgProt ? `${avgProt}g` : '—';
+  document.getElementById('avgWater').textContent = avgWater ? (avgWater >= 1000 ? `${(avgWater/1000).toFixed(1)}L` : `${avgWater} ml`) : '—';
+  document.getElementById('calTarget').textContent = `Target: ${rda.calories} kcal`;
+
+  // Calorie chart
+  if (calChart) calChart.destroy();
+  calChart = new Chart(document.getElementById('calChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Calories',
+        data: history.map(d => d.calories),
+        backgroundColor: history.map(d => d.has_data ? 'rgba(255,107,53,0.7)' : 'rgba(255,107,53,0.15)'),
+        borderRadius: 4
+      }, {
+        label: 'Target',
+        data: history.map(() => rda.calories),
+        type: 'line',
+        borderColor: 'rgba(255,107,53,0.4)',
+        borderDash: [5,5],
+        pointRadius: 0,
+        fill: false
+      }]
+    },
+    options: { ...CHART_DEFAULTS }
+  });
+
+  // Macro chart
+  if (macroChart) macroChart.destroy();
+  macroChart = new Chart(document.getElementById('macroChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Protein (g)', data: history.map(d=>d.protein), borderColor: '#6ee7b7', backgroundColor: 'rgba(110,231,183,0.1)', tension: 0.3, fill: true },
+        { label: 'Carbs (g)', data: history.map(d=>d.carbs), borderColor: '#fbbf24', backgroundColor: 'rgba(251,191,36,0.1)', tension: 0.3, fill: true },
+        { label: 'Fat (g)', data: history.map(d=>d.fat), borderColor: '#a78bfa', backgroundColor: 'rgba(167,139,250,0.1)', tension: 0.3, fill: true }
+      ]
+    },
+    options: { ...CHART_DEFAULTS }
+  });
+
+  // Water chart
+  if (waterChart) waterChart.destroy();
+  waterChart = new Chart(document.getElementById('waterChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Water (ml)',
+        data: history.map(d => d.water_ml),
+        backgroundColor: 'rgba(56,189,248,0.6)',
+        borderRadius: 4
+      }]
+    },
+    options: { ...CHART_DEFAULTS }
+  });
+
+  // Weight chart
+  const weightData = history.filter(d => d.weight_kg !== null && d.weight_kg !== undefined);
+  const weightEmpty = document.getElementById('weightEmptyMsg');
+  if (weightChart) weightChart.destroy();
+  if (weightData.length > 0) {
+    weightEmpty.style.display = 'none';
+    const wLabels = history.map(d => { const dt = new Date(d.date+'T00:00:00'); return `${dt.getMonth()+1}/${dt.getDate()}`; });
+    weightChart = new Chart(document.getElementById('weightChart'), {
+      type: 'line',
+      data: {
+        labels: wLabels,
+        datasets: [{
+          label: 'Weight (kg)',
+          data: history.map(d => d.weight_kg || null),
+          borderColor: '#f472b6',
+          backgroundColor: 'rgba(244,114,182,0.1)',
+          tension: 0.3,
+          fill: true,
+          spanGaps: true,
+          pointRadius: 5,
+          pointBackgroundColor: '#f472b6'
+        }]
+      },
+      options: { ...CHART_DEFAULTS }
+    });
+  } else {
+    weightEmpty.style.display = 'block';
+    weightChart = new Chart(document.getElementById('weightChart'), {
+      type: 'line', data: { labels: [], datasets: [] },
+      options: { ...CHART_DEFAULTS }
+    });
+  }
+}
+
+async function loadWeeklyReport() {
+  const btn = document.getElementById('reportBtn');
+  const loading = document.getElementById('reportLoading');
+  const reportDiv = document.getElementById('weeklyReport');
+  const placeholder = document.getElementById('reportPlaceholder');
+  btn.disabled = true;
+  loading.style.display = 'block';
+  reportDiv.style.display = 'none';
+  placeholder.style.display = 'none';
+  lucide.createIcons();
+  try {
+    const r = await fetch('/api/weekly-report');
+    const d = await r.json();
+    if (d.report) {
+      reportDiv.innerHTML = renderMarkdown(d.report);
+      reportDiv.style.display = 'block';
+    } else {
+      placeholder.textContent = d.error || 'Could not generate report.';
+      placeholder.style.display = 'block';
+    }
+  } catch(e) {
+    placeholder.textContent = 'Error generating report. Please try again.';
+    placeholder.style.display = 'block';
+  } finally {
+    loading.style.display = 'none';
+    btn.disabled = false;
+  }
+}
+
+function openWeightModal() {
+  document.getElementById('weightModal').style.display = 'flex';
+  document.getElementById('weightInput').focus();
+}
+function closeWeightModal() {
+  document.getElementById('weightModal').style.display = 'none';
+}
+async function saveWeight() {
+  const val = parseFloat(document.getElementById('weightInput').value);
+  if (!val || val < 20 || val > 300) { showToast('Enter a valid weight', 'error'); return; }
+  const notes = document.getElementById('weightNotes').value;
+  await fetch('/api/weight/log', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({weight_kg: val, notes})
+  });
+  closeWeightModal();
+  showToast('Weight logged!');
+  loadHistory();
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  loadHistory();
+});
+</script>
+<!-- Marked.js for markdown rendering -->
+
+<div id="demo-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;max-width:92vw;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(45,212,191,.5);border-radius:999px;padding:8px 16px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)">Demo with sample data. AI answers are pre-written, and changes reset when you reload. <a href="https://github.com/Benarji-kasimkota/chef_builder" style="color:#5eead4">Source code</a> <button onclick="this.parentNode.remove()" aria-label="Hide" style="background:none;border:0;color:#94a3b8;cursor:pointer;margin-left:6px">✕</button></div>
+</body>
+</html>

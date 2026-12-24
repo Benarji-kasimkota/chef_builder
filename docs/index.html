@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<script src="demo-data.js"></script><script src="demo-api.js"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<title>Dashboard — Chef Builder</title>
+<!-- PWA -->
+<link rel="manifest" href="static/manifest.json"/>
+<meta name="theme-color" content="#0f1117"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<link rel="apple-touch-icon" href="static/icon-192.png"/>
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<!-- Third-party scripts: pinned versions + Subresource Integrity -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script>
+// Escape text before putting it into innerHTML (food names from USDA /
+// Open Food Facts and AI output are third-party data).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Markdown from the AI, sanitized so it can't inject scripts or handlers.
+function renderMarkdown(md) {
+  const html = window.marked ? marked.parse(String(md ?? ''), { breaks: true, gfm: true }) : esc(md);
+  return window.DOMPurify ? DOMPurify.sanitize(html) : esc(md);
+}
+// Readable chart text on the dark theme
+if (window.Chart) {
+  Chart.defaults.color = '#9fb0c3';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family = "'Inter', sans-serif";
+}
+</script>
+<link rel="stylesheet" href="static/css/style.css"/>
+
+</head>
+<body>
+<!-- Ambient background -->
+<div class="ambient-bg">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">🍃</div>
+    <span class="brand-text">Chef<span class="accent">Builder</span></span>
+  </div>
+  <div class="sidebar-nav">
+    <a href="index.html" class="nav-item active">
+      <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
+    </a>
+    <a href="log.html" class="nav-item ">
+      <i data-lucide="utensils"></i><span>Food Log</span>
+    </a>
+    <a href="chat.html" class="nav-item ">
+      <i data-lucide="bot"></i><span>AI Coach</span>
+    </a>
+    <a href="recipes.html" class="nav-item ">
+      <i data-lucide="chef-hat"></i><span>Recipes</span>
+    </a>
+    <a href="planner.html" class="nav-item ">
+      <i data-lucide="calendar-days"></i><span>Meal Planner</span>
+    </a>
+    <a href="grocery.html" class="nav-item ">
+      <i data-lucide="shopping-cart"></i><span>Grocery List</span>
+    </a>
+    <a href="mindfulness.html" class="nav-item ">
+      <i data-lucide="brain"></i><span>Mindfulness</span>
+    </a>
+    <a href="progress.html" class="nav-item ">
+      <i data-lucide="trending-up"></i><span>Progress</span>
+    </a>
+    <div class="nav-divider"></div>
+    <a href="profile.html" class="nav-item ">
+      <i data-lucide="user-circle"></i><span>Profile</span>
+    </a>
+  </div>
+  <div class="sidebar-footer">
+    <!-- Dark mode toggle -->
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+      <i data-lucide="moon" id="themeIconDark"></i>
+      <i data-lucide="sun" id="themeIconLight" style="display:none"></i>
+      <span id="themeLabel">Dark Mode</span>
+    </button>
+    <div class="ai-badge">
+      <i data-lucide="sparkles"></i>
+      <span>Powered by Gemini AI</span>
+    </div>
+  </div>
+</nav>
+
+<!-- Mobile nav toggle -->
+<button class="nav-toggle" id="navToggle" aria-label="Toggle menu">
+  <i data-lucide="menu"></i>
+</button>
+<div class="nav-overlay" id="navOverlay"></div>
+
+<!-- Main content -->
+<main class="main-content" id="main">
+  
+<div class="page-header">
+  <div>
+    <p class="page-subtitle">Thursday, December 24 2026</p>
+    <h1 class="page-title">Good Morning, <span class="accent">Demo User</span> 👋</h1>
+  </div>
+  <div style="display:flex;gap:0.5rem;align-items:center">
+    
+    <div class="streak-badge" title="7-day streak!">
+      🔥 7d streak
+    </div>
+    
+    <a href="log.html" class="btn btn-primary">
+      <i data-lucide="plus"></i> Log Food
+    </a>
+  </div>
+</div>
+
+<!-- Activity Rings + Today Stats -->
+<div class="rings-stats-grid">
+  <!-- Activity Rings -->
+  <div class="card rings-card">
+    <h3 class="card-title"><i data-lucide="activity"></i> Today's Rings</h3>
+    <div class="rings-wrapper">
+      <svg viewBox="0 0 200 200" class="rings-svg" id="activityRings">
+        <!-- Outer ring: Calories -->
+        <circle class="ring-track" r="85" cx="100" cy="100" />
+        <circle class="ring-progress ring-cal" r="85" cx="100" cy="100"
+          stroke-dasharray="534.1 534.1"
+          stroke-dashoffset="200.3"
+          data-pct="62.5"/>
+        <!-- Middle ring: Protein -->
+        <circle class="ring-track" r="65" cx="100" cy="100" />
+        <circle class="ring-progress ring-protein" r="65" cx="100" cy="100"
+          stroke-dasharray="408.4 408.4"
+          stroke-dashoffset="0.0"
+          data-pct="100"/>
+        <!-- Inner ring: Mindfulness -->
+        <circle class="ring-track" r="45" cx="100" cy="100" />
+        <circle class="ring-progress ring-mind" r="45" cx="100" cy="100"
+          stroke-dasharray="282.7 282.7"
+          stroke-dashoffset="94.2"
+          data-pct="66.7"/>
+      </svg>
+      <div class="rings-legend">
+        <div class="legend-item"><span class="legend-dot cal"></span><div><strong>1390 kcal</strong><small>Calories</small></div></div>
+        <div class="legend-item"><span class="legend-dot prot"></span><div><strong>92.3g</strong><small>Protein</small></div></div>
+        <div class="legend-item"><span class="legend-dot mind"></span><div><strong>67%</strong><small>Mindfulness</small></div></div>
+        <div class="legend-item"><span class="legend-dot water"></span><div><strong>1.3L</strong><small>Water</small></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Macro Stats -->
+  <div class="stats-grid">
+    <div class="stat-card cal-card">
+      <div class="stat-icon">🔥</div>
+      <div class="stat-value">1390</div>
+      <div class="stat-label">Calories</div>
+      <div class="stat-bar"><div class="stat-bar-fill" style="width:62.5%;background:var(--ring-cal)"></div></div>
+      <div class="stat-target">/ 2223 kcal</div>
+    </div>
+    <div class="stat-card prot-card">
+      <div class="stat-icon">💪</div>
+      <div class="stat-value">92.3g</div>
+      <div class="stat-label">Protein</div>
+      <div class="stat-bar"><div class="stat-bar-fill" style="width:100%;background:var(--ring-protein)"></div></div>
+      <div class="stat-target">/ 77g</div>
+    </div>
+    <div class="stat-card carb-card">
+      <div class="stat-icon">🌾</div>
+      <div class="stat-value">103.7g</div>
+      <div class="stat-label">Carbs</div>
+      <div class="stat-bar"><div class="stat-bar-fill" style="width:34.0%;background:var(--accent-amber)"></div></div>
+      <div class="stat-target">/ 306g</div>
+    </div>
+    <div class="stat-card fat-card">
+      <div class="stat-icon">🥑</div>
+      <div class="stat-value">72.7g</div>
+      <div class="stat-label">Fat</div>
+      <div class="stat-bar"><div class="stat-bar-fill" style="width:85.0%;background:var(--accent-violet)"></div></div>
+      <div class="stat-target">/ 86g</div>
+    </div>
+    <div class="stat-card omega-card">
+      <div class="stat-icon">🐟</div>
+      <div class="stat-value">0.71g</div>
+      <div class="stat-label">Omega-3</div>
+      <div class="stat-bar"><div class="stat-bar-fill" style="width:44.0%;background:var(--accent-teal)"></div></div>
+      <div class="stat-target">/ 1.6g</div>
+    </div>
+    <div class="stat-card fiber-card">
+      <div class="stat-icon">🌿</div>
+      <div class="stat-value">27.5g</div>
+      <div class="stat-label">Fiber</div>
+      <div class="stat-bar"><div class="stat-bar-fill" style="width:89.0%;background:var(--accent-green)"></div></div>
+      <div class="stat-target">/ 31g</div>
+    </div>
+  </div>
+</div>
+
+<!-- Water Tracker -->
+<div class="card water-tracker-card">
+  <div class="water-header">
+    <h3 class="card-title"><i data-lucide="droplets"></i> Hydration</h3>
+    <span class="water-stat"><strong id="waterTotal">1250</strong> / 2500 ml</span>
+  </div>
+  <div class="water-bar-wrap">
+    <div class="water-bar-fill" id="waterBarFill" style="width:50.0%"></div>
+  </div>
+  <div class="water-buttons">
+    <button class="water-btn" onclick="logWater(150)">☕ 150ml</button>
+    <button class="water-btn" onclick="logWater(250)">🥛 250ml</button>
+    <button class="water-btn water-btn-primary" onclick="logWater(500)">💧 500ml</button>
+    <button class="water-btn" onclick="logWater(750)">🍶 750ml</button>
+    <button class="water-btn" onclick="logWater(1000)">🫗 1L</button>
+  </div>
+</div>
+
+<!-- AI Insight -->
+<div class="card ai-insight-card" id="insightCard">
+  <div class="insight-icon">✨</div>
+  <div class="insight-body">
+    <h4>AI Daily Insight</h4>
+    <p id="insightText">Loading your personalized insight...</p>
+  </div>
+  <button class="insight-refresh" onclick="loadInsight()" title="Refresh">
+    <i data-lucide="refresh-cw"></i>
+  </button>
+</div>
+
+<!-- Calendar -->
+<div class="card calendar-card">
+  <div class="card-header">
+    <h3 class="card-title"><i data-lucide="calendar"></i> Monthly Overview</h3>
+    <div class="calendar-legend">
+      <span><span class="legend-dot cal"></span> Calories</span>
+      <span><span class="legend-dot prot"></span> Protein</span>
+      <span><span class="legend-dot mind"></span> Mind</span>
+    </div>
+  </div>
+  <div class="calendar-grid" id="calendarGrid">
+    <div class="cal-loading">Loading calendar...</div>
+  </div>
+</div>
+
+<!-- Today's Meals + Deficiencies -->
+<div class="two-col-grid">
+  <!-- Today's Meals -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title"><i data-lucide="list"></i> Today's Meals</h3>
+      <a href="log.html" class="btn btn-sm btn-ghost">View All</a>
+    </div>
+    
+    <div class="meal-list">
+      
+      <div class="meal-item">
+        <div class="meal-icon">🌅</div>
+        <div class="meal-info">
+          <span class="meal-name">Oats / Oatmeal (cooked)</span>
+          <span class="meal-meta">Breakfast · 60g</span>
+        </div>
+        <div class="meal-cal">41 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">🌅</div>
+        <div class="meal-info">
+          <span class="meal-name">Blueberries</span>
+          <span class="meal-meta">Breakfast · 80g</span>
+        </div>
+        <div class="meal-cal">46 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">🌅</div>
+        <div class="meal-info">
+          <span class="meal-name">Greek Yogurt (plain, full fat)</span>
+          <span class="meal-meta">Breakfast · 150g</span>
+        </div>
+        <div class="meal-cal">146 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">☀️</div>
+        <div class="meal-info">
+          <span class="meal-name">Chicken Breast (cooked)</span>
+          <span class="meal-meta">Lunch · 150g</span>
+        </div>
+        <div class="meal-cal">248 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">☀️</div>
+        <div class="meal-info">
+          <span class="meal-name">Quinoa (cooked)</span>
+          <span class="meal-meta">Lunch · 180g</span>
+        </div>
+        <div class="meal-cal">216 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">☀️</div>
+        <div class="meal-info">
+          <span class="meal-name">Spinach (raw)</span>
+          <span class="meal-meta">Lunch · 60g</span>
+        </div>
+        <div class="meal-cal">14 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">☀️</div>
+        <div class="meal-info">
+          <span class="meal-name">Avocado</span>
+          <span class="meal-meta">Lunch · 70g</span>
+        </div>
+        <div class="meal-cal">112 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">🍎</div>
+        <div class="meal-info">
+          <span class="meal-name">Apple</span>
+          <span class="meal-meta">Snack · 180g</span>
+        </div>
+        <div class="meal-cal">51 kcal</div>
+      </div>
+      
+      <div class="meal-item">
+        <div class="meal-icon">🍎</div>
+        <div class="meal-info">
+          <span class="meal-name">Almonds</span>
+          <span class="meal-meta">Snack · 25g</span>
+        </div>
+        <div class="meal-cal">517 kcal</div>
+      </div>
+      
+    </div>
+    
+  </div>
+
+  <!-- Top Deficiencies -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title"><i data-lucide="alert-triangle"></i> Nutrient Status</h3>
+      <a href="log.html" class="btn btn-sm btn-ghost">Details</a>
+    </div>
+    <div class="deficiency-list">
+      
+      
+        
+          <div class="def-item">
+            <span class="def-name">Vitamin A</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:41.8%;background:var(--accent-amber)"></div>
+            </div>
+            <span class="def-pct text-amber">42%</span>
+          </div>
+          
+        
+      
+        
+          <div class="def-item">
+            <span class="def-name">Vitamin B1 (Thiamine)</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:58.3%;background:var(--accent-amber)"></div>
+            </div>
+            <span class="def-pct text-amber">58%</span>
+          </div>
+          
+        
+      
+        
+          <div class="def-item">
+            <span class="def-name">Vitamin B2 (Riboflavin)</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:100%;background:var(--accent-green)"></div>
+            </div>
+            <span class="def-pct text-green">150%</span>
+          </div>
+          
+        
+      
+        
+          <div class="def-item">
+            <span class="def-name">Vitamin B3 (Niacin)</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:100%;background:var(--accent-green)"></div>
+            </div>
+            <span class="def-pct text-green">157%</span>
+          </div>
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+      
+        
+          <div class="def-item">
+            <span class="def-name">Calcium</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:53.7%;background:var(--accent-amber)"></div>
+            </div>
+            <span class="def-pct text-amber">54%</span>
+          </div>
+          
+        
+      
+        
+          <div class="def-item">
+            <span class="def-name">Iron</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:57.2%;background:var(--accent-amber)"></div>
+            </div>
+            <span class="def-pct text-amber">57%</span>
+          </div>
+          
+        
+      
+        
+          <div class="def-item">
+            <span class="def-name">Magnesium</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:100%;background:var(--accent-green)"></div>
+            </div>
+            <span class="def-pct text-green">119%</span>
+          </div>
+          
+        
+      
+        
+          <div class="def-item">
+            <span class="def-name">Phosphorus</span>
+            <div class="def-bar-wrap">
+              <div class="def-bar" style="width:100%;background:var(--accent-green)"></div>
+            </div>
+            <span class="def-pct text-green">194%</span>
+          </div>
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    </div>
+  </div>
+</div>
+
+
+</main>
+
+<!-- Mobile bottom nav -->
+<nav class="mobile-nav">
+  <a href="index.html" class="mobile-nav-item active">
+    <i data-lucide="layout-dashboard"></i><span>Home</span>
+  </a>
+  <a href="log.html" class="mobile-nav-item ">
+    <i data-lucide="utensils"></i><span>Log</span>
+  </a>
+  <a href="chat.html" class="mobile-nav-item ">
+    <i data-lucide="bot"></i><span>AI</span>
+  </a>
+  <a href="progress.html" class="mobile-nav-item ">
+    <i data-lucide="trending-up"></i><span>Progress</span>
+  </a>
+  <a href="planner.html" class="mobile-nav-item ">
+    <i data-lucide="calendar-days"></i><span>Plan</span>
+  </a>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+lucide.createIcons();
+
+// Nav toggle
+document.getElementById('navToggle')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('navOverlay').classList.toggle('visible');
+});
+document.getElementById('navOverlay')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('navOverlay').classList.remove('visible');
+});
+
+// Toast
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast-${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Dark/Light mode
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  const dark = document.getElementById('themeIconDark');
+  const light = document.getElementById('themeIconLight');
+  const label = document.getElementById('themeLabel');
+  if (theme === 'light') {
+    dark.style.display = 'none';
+    light.style.display = 'inline';
+    label.textContent = 'Light Mode';
+  } else {
+    dark.style.display = 'inline';
+    light.style.display = 'none';
+    label.textContent = 'Dark Mode';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// Apply saved theme on load
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  applyTheme(saved);
+})();
+
+// PWA service worker
+if ('serviceWorker' in navigator) {
+  Promise.resolve().catch(() => {});
+}
+</script>
+
+<script>
+async function loadInsight() {
+  const el = document.getElementById('insightText');
+  el.textContent = 'Getting your personalized insight...';
+  try {
+    const r = await fetch('/api/insight');
+    const d = await r.json();
+    el.textContent = d.insight;
+  } catch(e) {
+    el.textContent = 'Log your meals today to get AI insights!';
+  }
+}
+
+async function loadCalendar() {
+  const grid = document.getElementById('calendarGrid');
+  try {
+    const r = await fetch('/api/calendar');
+    const data = await r.json();
+    const dates = Object.keys(data).sort();
+    if (!dates.length) return;
+    const firstDate = new Date(dates[0] + 'T00:00:00');
+    const year = firstDate.getFullYear();
+    const month = firstDate.getMonth();
+    const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const today = new Date().toISOString().split('T')[0];
+    let html = '<div class="cal-day-headers">';
+    dayNames.forEach(d => html += `<div class="cal-day-header">${d}</div>`);
+    html += '</div><div class="cal-days">';
+    const startDow = firstDate.getDay();
+    for (let i = 0; i < startDow; i++) html += '<div class="cal-empty"></div>';
+    dates.forEach(dateStr => {
+      const d = data[dateStr];
+      const isToday = dateStr === today;
+      const dayNum = new Date(dateStr + 'T00:00:00').getDate();
+      const calPct = d.cal_pct;
+      const protPct = d.protein_pct;
+      const mindPct = d.mind_pct;
+      const calCirc = 2 * Math.PI * 14;
+      const protCirc = 2 * Math.PI * 10;
+      const mindCirc = 2 * Math.PI * 6;
+      html += `<div class="cal-day ${isToday ? 'today' : ''} ${d.has_data ? 'has-data' : ''}" title="${dateStr}: ${d.calories} kcal">
+        <span class="cal-day-num">${dayNum}</span>
+        ${d.has_data ? `<svg viewBox="0 0 40 40" class="cal-rings">
+          <circle class="cr-track" r="14" cx="20" cy="20"/>
+          <circle class="cr-cal" r="14" cx="20" cy="20"
+            stroke-dasharray="${calCirc.toFixed(1)} ${calCirc.toFixed(1)}"
+            stroke-dashoffset="${(calCirc * (1 - calPct/100)).toFixed(1)}"/>
+          <circle class="cr-track" r="10" cx="20" cy="20"/>
+          <circle class="cr-prot" r="10" cx="20" cy="20"
+            stroke-dasharray="${protCirc.toFixed(1)} ${protCirc.toFixed(1)}"
+            stroke-dashoffset="${(protCirc * (1 - protPct/100)).toFixed(1)}"/>
+          <circle class="cr-track" r="6" cx="20" cy="20"/>
+          <circle class="cr-mind" r="6" cx="20" cy="20"
+            stroke-dasharray="${mindCirc.toFixed(1)} ${mindCirc.toFixed(1)}"
+            stroke-dashoffset="${(mindCirc * (1 - mindPct/100)).toFixed(1)}"/>
+        </svg>` : ''}
+      </div>`;
+    });
+    html += '</div>';
+    grid.innerHTML = html;
+  } catch(e) {
+    grid.innerHTML = '<p class="text-muted">Could not load calendar</p>';
+  }
+}
+
+async function logWater(ml) {
+  const r = await fetch('/api/water/log', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({amount_ml: ml})
+  });
+  const d = await r.json();
+  if (d.success) {
+    document.getElementById('waterTotal').textContent = d.total_ml;
+    document.getElementById('waterBarFill').style.width = d.pct + '%';
+    showToast(`+${ml}ml water logged!`);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  loadInsight();
+  loadCalendar();
+  // Animate rings in
+  document.querySelectorAll('.ring-progress').forEach(el => {
+    el.style.transition = 'stroke-dashoffset 1.5s cubic-bezier(0.4,0,0.2,1)';
+  });
+});
+
+// Add now to template context via JS
+document.querySelector('.page-title') && (() => {
+  const h = new Date().getHours();
+  const greeting = h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
+  const titleEl = document.querySelector('.page-title');
+  if (titleEl) titleEl.innerHTML = titleEl.innerHTML.replace(/Morning|Afternoon|Evening/, greeting);
+})();
+</script>
+
+<div id="demo-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;max-width:92vw;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(45,212,191,.5);border-radius:999px;padding:8px 16px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)">Demo with sample data. AI answers are pre-written, and changes reset when you reload. <a href="https://github.com/Benarji-kasimkota/chef_builder" style="color:#5eead4">Source code</a> <button onclick="this.parentNode.remove()" aria-label="Hide" style="background:none;border:0;color:#94a3b8;cursor:pointer;margin-left:6px">✕</button></div>
+</body>
+</html>

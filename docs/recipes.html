@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<script src="demo-data.js"></script><script src="demo-api.js"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<title>Recipes — Chef Builder</title>
+<!-- PWA -->
+<link rel="manifest" href="static/manifest.json"/>
+<meta name="theme-color" content="#0f1117"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<link rel="apple-touch-icon" href="static/icon-192.png"/>
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<!-- Third-party scripts: pinned versions + Subresource Integrity -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script>
+// Escape text before putting it into innerHTML (food names from USDA /
+// Open Food Facts and AI output are third-party data).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Markdown from the AI, sanitized so it can't inject scripts or handlers.
+function renderMarkdown(md) {
+  const html = window.marked ? marked.parse(String(md ?? ''), { breaks: true, gfm: true }) : esc(md);
+  return window.DOMPurify ? DOMPurify.sanitize(html) : esc(md);
+}
+// Readable chart text on the dark theme
+if (window.Chart) {
+  Chart.defaults.color = '#9fb0c3';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family = "'Inter', sans-serif";
+}
+</script>
+<link rel="stylesheet" href="static/css/style.css"/>
+
+
+</head>
+<body>
+<!-- Ambient background -->
+<div class="ambient-bg">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">🍃</div>
+    <span class="brand-text">Chef<span class="accent">Builder</span></span>
+  </div>
+  <div class="sidebar-nav">
+    <a href="index.html" class="nav-item ">
+      <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
+    </a>
+    <a href="log.html" class="nav-item ">
+      <i data-lucide="utensils"></i><span>Food Log</span>
+    </a>
+    <a href="chat.html" class="nav-item ">
+      <i data-lucide="bot"></i><span>AI Coach</span>
+    </a>
+    <a href="recipes.html" class="nav-item active">
+      <i data-lucide="chef-hat"></i><span>Recipes</span>
+    </a>
+    <a href="planner.html" class="nav-item ">
+      <i data-lucide="calendar-days"></i><span>Meal Planner</span>
+    </a>
+    <a href="grocery.html" class="nav-item ">
+      <i data-lucide="shopping-cart"></i><span>Grocery List</span>
+    </a>
+    <a href="mindfulness.html" class="nav-item ">
+      <i data-lucide="brain"></i><span>Mindfulness</span>
+    </a>
+    <a href="progress.html" class="nav-item ">
+      <i data-lucide="trending-up"></i><span>Progress</span>
+    </a>
+    <div class="nav-divider"></div>
+    <a href="profile.html" class="nav-item ">
+      <i data-lucide="user-circle"></i><span>Profile</span>
+    </a>
+  </div>
+  <div class="sidebar-footer">
+    <!-- Dark mode toggle -->
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+      <i data-lucide="moon" id="themeIconDark"></i>
+      <i data-lucide="sun" id="themeIconLight" style="display:none"></i>
+      <span id="themeLabel">Dark Mode</span>
+    </button>
+    <div class="ai-badge">
+      <i data-lucide="sparkles"></i>
+      <span>Powered by Gemini AI</span>
+    </div>
+  </div>
+</nav>
+
+<!-- Mobile nav toggle -->
+<button class="nav-toggle" id="navToggle" aria-label="Toggle menu">
+  <i data-lucide="menu"></i>
+</button>
+<div class="nav-overlay" id="navOverlay"></div>
+
+<!-- Main content -->
+<main class="main-content" id="main">
+  
+<div class="page-header">
+  <div>
+    <p class="page-subtitle">AI-powered · World cuisines · Ayurvedic wisdom</p>
+    <h1 class="page-title">Recipe <span class="accent">Studio</span></h1>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SECTION TABS
+══════════════════════════════════════════ -->
+<div class="recipe-section-tabs">
+  <button class="rsec-tab active" onclick="showSection('ai-gen', this)">
+    <i data-lucide="sparkles"></i> AI Generator
+  </button>
+  <button class="rsec-tab" onclick="showSection('pantry', this)" id="pantryTabBtn">
+    <i data-lucide="package-open"></i> My Pantry
+  </button>
+  <button class="rsec-tab" onclick="showSection('fridge', this)">
+    <i data-lucide="refrigerator"></i> From My Fridge
+  </button>
+  <button class="rsec-tab" onclick="showSection('variations', this)">
+    <i data-lucide="shuffle"></i> Variations
+  </button>
+  <button class="rsec-tab" onclick="showSection('world', this)">
+    <i data-lucide="globe"></i> World Cuisines
+  </button>
+  <button class="rsec-tab" onclick="showSection('ayurveda', this)">
+    <i data-lucide="leaf"></i> Ayurveda
+  </button>
+  <button class="rsec-tab" onclick="showSection('analyzer', this)">
+    <i data-lucide="scan-search"></i> Analyzer
+  </button>
+  <button class="rsec-tab" onclick="showSection('memory', this)">
+    <i data-lucide="bookmark"></i> Recipe Memory
+  </button>
+</div>
+
+<!-- ══════════════════════════════════════════
+     1. AI RECIPE GENERATOR
+══════════════════════════════════════════ -->
+<div class="recipe-section active" id="sec-ai-gen">
+  <div class="card recipe-gen-card">
+    <div class="gen-header">
+      <div class="gen-icon">✨</div>
+      <div>
+        <h3>AI Recipe Generator</h3>
+        <p>Personalized recipes based on your nutritional gaps and preferences</p>
+      </div>
+    </div>
+
+    <!-- Quick-pick chips -->
+    <div class="gen-quick-chips">
+      <span class="gen-chip-label">Quick pick:</span>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'High protein vegetarian')">💪 High Protein</button>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'Quick under 30 minutes')">⚡ Quick 30 min</button>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'Budget friendly')">💰 Budget</button>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'Low carb keto')">🥑 Low Carb</button>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'Meal prep batch cooking')">📦 Meal Prep</button>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'Indian cuisine')">🇮🇳 Indian</button>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'Mediterranean diet')">🫒 Mediterranean</button>
+      <button class="gen-chip" onclick="setRecipePrefs(this,'Comfort food')">🍲 Comfort Food</button>
+    </div>
+
+    <div class="gen-controls">
+      <input type="text" id="recipePrefs" class="input" placeholder="Describe what you want — cuisine, ingredients, diet, mood…"/>
+      <button class="btn btn-primary btn-lg" onclick="generateRecipes()" id="genBtn">
+        <i data-lucide="sparkles"></i> Generate
+      </button>
+    </div>
+  </div>
+
+  <!-- Empty state inspiration grid -->
+  <div id="recipesContainer">
+    <div class="recipe-inspiration" id="recipeInspiration">
+      <p class="inspiration-label">✨ Tap a quick pick above or describe your recipe idea to get started</p>
+      <div class="inspiration-grid">
+        <div class="inspo-card" onclick="setRecipePrefs(null,'High protein post-workout meal');generateRecipes()">
+          <span class="inspo-icon">🏋️</span>
+          <strong>Post-Workout</strong>
+          <span>High protein recovery meal</span>
+        </div>
+        <div class="inspo-card" onclick="setRecipePrefs(null,'Healthy breakfast under 15 minutes');generateRecipes()">
+          <span class="inspo-icon">🌅</span>
+          <strong>Quick Breakfast</strong>
+          <span>Ready in 15 minutes</span>
+        </div>
+        <div class="inspo-card" onclick="setRecipePrefs(null,'Vegetarian dinner rich in iron and vitamins');generateRecipes()">
+          <span class="inspo-icon">🥗</span>
+          <strong>Nutrient-Dense</strong>
+          <span>Fill your nutrient gaps</span>
+        </div>
+        <div class="inspo-card" onclick="setRecipePrefs(null,'Comfort food healthy version');generateRecipes()">
+          <span class="inspo-icon">🍲</span>
+          <strong>Healthy Comfort</strong>
+          <span>Guilt-free classics</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     1b. MY PANTRY RECIPES
+══════════════════════════════════════════ -->
+<div class="recipe-section" id="sec-pantry" style="display:none">
+  <div class="card" style="margin-bottom:1rem">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+      <div>
+        <h3 class="card-title" style="margin-bottom:4px"><i data-lucide="package-open"></i> Cook from My Pantry</h3>
+        <p class="text-muted" style="font-size:13px">Recipes generated based on what you have at home.</p>
+      </div>
+      <a href="grocery.html" class="btn btn-ghost btn-sm"><i data-lucide="pencil"></i> Edit Pantry</a>
+    </div>
+
+    <!-- Live pantry chips -->
+    <div id="pantryChipsRecipe" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;min-height:30px">
+      <span class="text-muted" style="font-size:13px" id="pantryChipsEmpty">Loading pantry…</span>
+    </div>
+
+    <!-- Cuisine filter -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center">
+      <span style="font-size:12px;color:var(--text-muted);font-weight:600">Cuisine:</span>
+      <button class="gen-chip active" onclick="setPantryCuisine(this,'')">Any</button>
+      <button class="gen-chip" onclick="setPantryCuisine(this,'Indian')">🇮🇳 Indian</button>
+      <button class="gen-chip" onclick="setPantryCuisine(this,'Mediterranean')">🫒 Mediterranean</button>
+      <button class="gen-chip" onclick="setPantryCuisine(this,'Asian')">🍜 Asian</button>
+      <button class="gen-chip" onclick="setPantryCuisine(this,'Italian')">🍝 Italian</button>
+    </div>
+
+    <button class="btn btn-primary" onclick="generateFromPantry()" id="pantryGenBtn">
+      <i data-lucide="sparkles"></i> Generate Recipes from My Pantry
+    </button>
+  </div>
+
+  <div id="pantryRecipesLoading" style="display:none" class="card" style="text-align:center;padding:3rem">
+    <div style="text-align:center;padding:2rem;color:var(--text-muted)">
+      <div style="font-size:3rem;margin-bottom:1rem">🥘</div>
+      <p>Finding recipes for your pantry…</p>
+    </div>
+  </div>
+  <div id="pantryRecipesContainer"></div>
+  <div id="pantryRecipesEmpty" class="card" style="text-align:center;padding:2.5rem;display:none">
+    <div style="font-size:3rem;margin-bottom:1rem">🛒</div>
+    <h3>Your pantry is empty</h3>
+    <p class="text-muted" style="margin-top:6px">Add ingredients in the <a href="grocery.html" style="color:var(--accent-teal)">Grocery page</a> first.</p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     2. FROM MY FRIDGE
+══════════════════════════════════════════ -->
+<div class="recipe-section" id="sec-fridge" style="display:none">
+  <div class="card">
+    <div class="gen-header">
+      <div class="gen-icon">🥕</div>
+      <div>
+        <h3>What Can I Make?</h3>
+        <p>Enter what you have — get every possible recipe, all permutations of cooking methods and combinations</p>
+      </div>
+    </div>
+
+    <div class="fridge-input-area">
+      <div class="fridge-tags" id="fridgeTags"></div>
+      <div class="fridge-input-row">
+        <input type="text" id="fridgeInput" class="input" placeholder="Type an ingredient and press Enter or comma..."
+          onkeydown="handleFridgeKey(event)"/>
+        <button class="btn btn-ghost btn-sm" onclick="clearFridge()">Clear</button>
+      </div>
+      <div class="fridge-quick">
+        <span class="text-muted" style="font-size:12px">Quick add:</span>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Rice')">Rice</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Chicken')">Chicken</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Eggs')">Eggs</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Onion')">Onion</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Tomato')">Tomato</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Spinach')">Spinach</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Lentils')">Lentils</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Milk')">Milk</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Garlic')">Garlic</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Ginger')">Ginger</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Potato')">Potato</button>
+        
+        <button class="fridge-quick-btn" onclick="addFridgeItem('Paneer')">Paneer</button>
+        
+      </div>
+    </div>
+
+    <div class="form-row" style="margin-top:1rem">
+      <div class="form-group">
+        <label class="form-label">Dietary Preference</label>
+        <select id="fridgeDiet" class="input select-input">
+          <option value="">Any</option>
+          <option value="vegetarian">Vegetarian</option>
+          <option value="vegan">Vegan</option>
+          <option value="keto">Keto</option>
+          <option value="high-protein">High Protein</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Cuisine Style (optional)</label>
+        <input type="text" id="fridgeCuisine" class="input" placeholder="e.g. Indian, Italian, any"/>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" onclick="generateFromFridge()" id="fridgeBtn">
+      <i data-lucide="wand-2"></i> Find All Possible Recipes
+    </button>
+  </div>
+
+  <div id="fridgeResults"></div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     3. RECIPE VARIATIONS
+══════════════════════════════════════════ -->
+<div class="recipe-section" id="sec-variations" style="display:none">
+  <div class="card">
+    <div class="gen-header">
+      <div class="gen-icon">🔄</div>
+      <div>
+        <h3>All Ways to Make a Dish</h3>
+        <p>Every cooking method, ingredient substitution, cuisine fusion, and dietary adaptation for any recipe</p>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group" style="flex:2">
+        <label class="form-label">Recipe Name</label>
+        <input type="text" id="varRecipeName" class="input" placeholder="e.g. Khichdi, Pasta, Chicken Curry, Omelette..."/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Dietary Preference</label>
+        <select id="varDiet" class="input select-input">
+          <option value="">Any</option>
+          <option value="vegetarian">Vegetarian</option>
+          <option value="vegan">Vegan</option>
+          <option value="keto">Keto</option>
+          <option value="high-protein">High Protein</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Base Ingredients (optional)</label>
+      <input type="text" id="varIngredients" class="input" placeholder="e.g. chicken, rice, tomatoes"/>
+    </div>
+    <button class="btn btn-primary" onclick="generateVariations()" id="varBtn">
+      <i data-lucide="shuffle"></i> Generate All Variations
+    </button>
+  </div>
+
+  <div id="variationsResults"></div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     4. WORLD CUISINES
+══════════════════════════════════════════ -->
+<div class="recipe-section" id="sec-world" style="display:none">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title"><i data-lucide="globe"></i> 48 World Cuisines</h3>
+      <span class="text-muted" style="font-size:12px">Click any cuisine for AI-crafted authentic recipes</span>
+    </div>
+    <div class="cuisine-tabs">
+      <button class="cuisine-tab active" onclick="showRegion('asian',this)">🌏 Asian</button>
+      <button class="cuisine-tab" onclick="showRegion('european',this)">🌍 European</button>
+      <button class="cuisine-tab" onclick="showRegion('mideast',this)">🕌 Middle East & Africa</button>
+      <button class="cuisine-tab" onclick="showRegion('americas',this)">🌎 Americas</button>
+    </div>
+
+    <div class="cuisine-region active" id="region-asian">
+      <div class="cuisine-grid">
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Japanese')">
+          <div class="cuisine-flag">🇯🇵</div>
+          <div class="cuisine-name">Japanese</div>
+          <div class="cuisine-desc">Umami-rich, longevity foods, omega-3</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Chinese')">
+          <div class="cuisine-flag">🇨🇳</div>
+          <div class="cuisine-name">Chinese</div>
+          <div class="cuisine-desc">Stir-fry, balanced macros, diverse veg</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Korean')">
+          <div class="cuisine-flag">🇰🇷</div>
+          <div class="cuisine-name">Korean</div>
+          <div class="cuisine-desc">Fermented, gut-friendly, high-fiber</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Thai')">
+          <div class="cuisine-flag">🇹🇭</div>
+          <div class="cuisine-name">Thai</div>
+          <div class="cuisine-desc">Herbs, healthy fats, anti-inflammatory</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Vietnamese')">
+          <div class="cuisine-flag">🇻🇳</div>
+          <div class="cuisine-name">Vietnamese</div>
+          <div class="cuisine-desc">Fresh herbs, lean proteins, low-fat</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Indian')">
+          <div class="cuisine-flag">🇮🇳</div>
+          <div class="cuisine-name">Indian</div>
+          <div class="cuisine-desc">Spices, anti-inflammatory, plant-rich</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Indonesian')">
+          <div class="cuisine-flag">🇮🇩</div>
+          <div class="cuisine-name">Indonesian</div>
+          <div class="cuisine-desc">Coconut, spices, diverse nutrients</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Malaysian')">
+          <div class="cuisine-flag">🇲🇾</div>
+          <div class="cuisine-name">Malaysian</div>
+          <div class="cuisine-desc">Bold spices, rich in vitamins</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Filipino')">
+          <div class="cuisine-flag">🇵🇭</div>
+          <div class="cuisine-name">Filipino</div>
+          <div class="cuisine-desc">Hearty, vinegar-based, protein-rich</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Pakistani')">
+          <div class="cuisine-flag">🇵🇰</div>
+          <div class="cuisine-name">Pakistani</div>
+          <div class="cuisine-desc">Aromatic, high-protein, complex spices</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Sri Lankan')">
+          <div class="cuisine-flag">🇱🇰</div>
+          <div class="cuisine-name">Sri Lankan</div>
+          <div class="cuisine-desc">Coconut curries, rice, tropical fruits</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Nepali')">
+          <div class="cuisine-flag">🇳🇵</div>
+          <div class="cuisine-name">Nepali</div>
+          <div class="cuisine-desc">Dal, whole grains, mountain herbs</div>
+        </div>
+        
+      </div>
+    </div>
+
+    <div class="cuisine-region" id="region-european" style="display:none">
+      <div class="cuisine-grid">
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Italian')">
+          <div class="cuisine-flag">🇮🇹</div>
+          <div class="cuisine-name">Italian</div>
+          <div class="cuisine-desc">Mediterranean, heart-healthy, olive oil</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('French')">
+          <div class="cuisine-flag">🇫🇷</div>
+          <div class="cuisine-name">French</div>
+          <div class="cuisine-desc">Classic techniques, rich &amp; balanced</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Greek')">
+          <div class="cuisine-flag">🇬🇷</div>
+          <div class="cuisine-name">Greek</div>
+          <div class="cuisine-desc">Mediterranean diet, longevity foods</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Spanish')">
+          <div class="cuisine-flag">🇪🇸</div>
+          <div class="cuisine-name">Spanish</div>
+          <div class="cuisine-desc">Tapas culture, olive oil, seafood</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Turkish')">
+          <div class="cuisine-flag">🇹🇷</div>
+          <div class="cuisine-name">Turkish</div>
+          <div class="cuisine-desc">Diverse veg, lean meats, legumes</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('German')">
+          <div class="cuisine-flag">🇩🇪</div>
+          <div class="cuisine-name">German</div>
+          <div class="cuisine-desc">Hearty, protein-rich, whole grains</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Portuguese')">
+          <div class="cuisine-flag">🇵🇹</div>
+          <div class="cuisine-name">Portuguese</div>
+          <div class="cuisine-desc">Seafood-rich, olive oil, vegetables</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Russian')">
+          <div class="cuisine-flag">🇷🇺</div>
+          <div class="cuisine-name">Russian</div>
+          <div class="cuisine-desc">Root veg, fermented, warming soups</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Polish')">
+          <div class="cuisine-flag">🇵🇱</div>
+          <div class="cuisine-name">Polish</div>
+          <div class="cuisine-desc">Hearty, cabbage, protein-dense</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Swedish')">
+          <div class="cuisine-flag">🇸🇪</div>
+          <div class="cuisine-name">Swedish</div>
+          <div class="cuisine-desc">Clean, balanced, high omega-3</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('British')">
+          <div class="cuisine-flag">🇬🇧</div>
+          <div class="cuisine-name">British</div>
+          <div class="cuisine-desc">Classic comfort, root vegetables</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Georgian')">
+          <div class="cuisine-flag">🇬🇪</div>
+          <div class="cuisine-name">Georgian</div>
+          <div class="cuisine-desc">Walnuts, pomegranate, herb-rich</div>
+        </div>
+        
+      </div>
+    </div>
+
+    <div class="cuisine-region" id="region-mideast" style="display:none">
+      <div class="cuisine-grid">
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Moroccan')">
+          <div class="cuisine-flag">🇲🇦</div>
+          <div class="cuisine-name">Moroccan</div>
+          <div class="cuisine-desc">Ancient spices, tagines, diverse nutrients</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Lebanese')">
+          <div class="cuisine-flag">🇱🇧</div>
+          <div class="cuisine-name">Lebanese</div>
+          <div class="cuisine-desc">Mezze, legumes, heart-healthy</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Israeli')">
+          <div class="cuisine-flag">🇮🇱</div>
+          <div class="cuisine-name">Israeli</div>
+          <div class="cuisine-desc">Fresh salads, hummus, diverse veg</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Saudi')">
+          <div class="cuisine-flag">🇸🇦</div>
+          <div class="cuisine-name">Saudi</div>
+          <div class="cuisine-desc">Rice, lamb, dates, aromatic spices</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Egyptian')">
+          <div class="cuisine-flag">🇪🇬</div>
+          <div class="cuisine-name">Egyptian</div>
+          <div class="cuisine-desc">Legumes, ful medames, iron-rich</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Persian')">
+          <div class="cuisine-flag">🇮🇷</div>
+          <div class="cuisine-name">Persian</div>
+          <div class="cuisine-desc">Herbs, pomegranate, saffron, balanced</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Ethiopian')">
+          <div class="cuisine-flag">🇪🇹</div>
+          <div class="cuisine-name">Ethiopian</div>
+          <div class="cuisine-desc">Injera, teff, plant-rich, high-fiber</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Nigerian')">
+          <div class="cuisine-flag">🇳🇬</div>
+          <div class="cuisine-name">Nigerian</div>
+          <div class="cuisine-desc">Stews, plantain, protein-dense</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Ghanaian')">
+          <div class="cuisine-flag">🇬🇭</div>
+          <div class="cuisine-name">Ghanaian</div>
+          <div class="cuisine-desc">Fufu, groundnuts, antioxidant-rich</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Senegalese')">
+          <div class="cuisine-flag">🇸🇳</div>
+          <div class="cuisine-name">Senegalese</div>
+          <div class="cuisine-desc">Thieboudienne, peanuts, diverse</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Kenyan')">
+          <div class="cuisine-flag">🇰🇪</div>
+          <div class="cuisine-name">Kenyan</div>
+          <div class="cuisine-desc">Ugali, sukuma wiki, iron-rich</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('South African')">
+          <div class="cuisine-flag">🇿🇦</div>
+          <div class="cuisine-name">South African</div>
+          <div class="cuisine-desc">Braai, bobotie, diverse proteins</div>
+        </div>
+        
+      </div>
+    </div>
+
+    <div class="cuisine-region" id="region-americas" style="display:none">
+      <div class="cuisine-grid">
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Mexican')">
+          <div class="cuisine-flag">🇲🇽</div>
+          <div class="cuisine-name">Mexican</div>
+          <div class="cuisine-desc">Legumes, fresh produce, bold flavors</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Peruvian')">
+          <div class="cuisine-flag">🇵🇪</div>
+          <div class="cuisine-name">Peruvian</div>
+          <div class="cuisine-desc">Superfoods, quinoa, ceviche</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Brazilian')">
+          <div class="cuisine-flag">🇧🇷</div>
+          <div class="cuisine-name">Brazilian</div>
+          <div class="cuisine-desc">Diverse, tropical fruits, high-protein</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Argentine')">
+          <div class="cuisine-flag">🇦🇷</div>
+          <div class="cuisine-name">Argentine</div>
+          <div class="cuisine-desc">Grass-fed beef, chimichurri, iron-rich</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Colombian')">
+          <div class="cuisine-flag">🇨🇴</div>
+          <div class="cuisine-name">Colombian</div>
+          <div class="cuisine-desc">Arepas, tropical fruits, diverse veg</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Jamaican')">
+          <div class="cuisine-flag">🇯🇲</div>
+          <div class="cuisine-name">Jamaican</div>
+          <div class="cuisine-desc">Jerk spices, tropical, antioxidants</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Cuban')">
+          <div class="cuisine-flag">🇨🇺</div>
+          <div class="cuisine-name">Cuban</div>
+          <div class="cuisine-desc">Rice &amp; beans, root veg, citrus</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('American')">
+          <div class="cuisine-flag">🇺🇸</div>
+          <div class="cuisine-name">American</div>
+          <div class="cuisine-desc">Diverse regional cuisines, comfort food</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Canadian')">
+          <div class="cuisine-flag">🇨🇦</div>
+          <div class="cuisine-name">Canadian</div>
+          <div class="cuisine-desc">Maple, game meats, diverse influences</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Chilean')">
+          <div class="cuisine-flag">🇨🇱</div>
+          <div class="cuisine-name">Chilean</div>
+          <div class="cuisine-desc">Seafood, avocado, fresh produce</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Venezuelan')">
+          <div class="cuisine-flag">🇻🇪</div>
+          <div class="cuisine-name">Venezuelan</div>
+          <div class="cuisine-desc">Arepas, pabellón, tropical flavors</div>
+        </div>
+        
+        <div class="cuisine-card" onclick="getCuisineRecipe('Bolivian')">
+          <div class="cuisine-flag">🇧🇴</div>
+          <div class="cuisine-name">Bolivian</div>
+          <div class="cuisine-desc">Quinoa native, high-altitude nutrition</div>
+        </div>
+        
+      </div>
+    </div>
+  </div>
+  <div id="cuisineResults"></div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     5. AYURVEDA
+══════════════════════════════════════════ -->
+<div class="recipe-section" id="sec-ayurveda" style="display:none">
+
+  <!-- Dosha selector -->
+  <div class="card ayurveda-card">
+    <div class="gen-header">
+      <div class="gen-icon">🌿</div>
+      <div>
+        <h3>Ayurvedic Kitchen</h3>
+        <p>Shuddha Aahar · Nishidda Aahar · Viruddhahara · Dosha-balanced recipes</p>
+      </div>
+    </div>
+
+    <!-- Dosha quiz shortcut -->
+    <div class="dosha-selector">
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px">Select your Dosha to get personalized recipes:</p>
+      <div class="dosha-cards">
+        <div class="dosha-card" onclick="selectDosha('vata',this)">
+          <div class="dosha-emoji">🌬️</div>
+          <div class="dosha-name">Vata</div>
+          <div class="dosha-desc">Air + Space · Creative, quick, light · Needs warm, grounding foods</div>
+          <div class="dosha-tags"><span>Warm</span><span>Moist</span><span>Grounding</span></div>
+        </div>
+        <div class="dosha-card" onclick="selectDosha('pitta',this)">
+          <div class="dosha-emoji">🔥</div>
+          <div class="dosha-name">Pitta</div>
+          <div class="dosha-desc">Fire + Water · Passionate, sharp, intense · Needs cooling foods</div>
+          <div class="dosha-tags"><span>Cool</span><span>Sweet</span><span>Bitter</span></div>
+        </div>
+        <div class="dosha-card" onclick="selectDosha('kapha',this)">
+          <div class="dosha-emoji">🌊</div>
+          <div class="dosha-name">Kapha</div>
+          <div class="dosha-desc">Earth + Water · Stable, calm, nurturing · Needs light, spicy foods</div>
+          <div class="dosha-tags"><span>Light</span><span>Spicy</span><span>Dry</span></div>
+        </div>
+        <div class="dosha-card" onclick="selectDosha('tridoshic',this)">
+          <div class="dosha-emoji">☯️</div>
+          <div class="dosha-name">Tridoshic</div>
+          <div class="dosha-desc">Balanced all three · Universal · Balancing for everyone</div>
+          <div class="dosha-tags"><span>Balanced</span><span>Sattvic</span><span>Pure</span></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:1rem;flex-wrap:wrap">
+        <select id="doshaSeasonSelect" class="input" style="width:auto">
+          <option value="">Any season</option>
+          <option value="spring">Spring</option>
+          <option value="summer">Summer</option>
+          <option value="monsoon">Monsoon</option>
+          <option value="autumn">Autumn</option>
+          <option value="winter">Winter</option>
+        </select>
+        <button class="btn btn-primary" onclick="getDoshaRecipes()" id="doshaBtn">
+          <i data-lucide="leaf"></i> Get Dosha Recipes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="doshaResults"></div>
+
+  <!-- Nishidda Aahar checker -->
+  <div class="card" style="margin-top:1.5rem">
+    <h3 class="card-title"><i data-lucide="shield-alert"></i> Nishidda Aahar Checker</h3>
+    <p class="card-desc">Enter your meal ingredients — AI will check for prohibited Ayurvedic combinations, Viruddhahara (incompatible qualities), and classify each ingredient as Sattvic / Rajasic / Tamasic</p>
+    <div class="form-group">
+      <label class="form-label">Ingredients in your meal (comma-separated)</label>
+      <input type="text" id="ayurIngredients" class="input"
+        placeholder="e.g. milk, fish, banana, honey, salt, lemon..."/>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <select id="ayurDosha" class="input" style="width:auto">
+        <option value="">Select dosha (optional)</option>
+        <option value="vata">Vata</option>
+        <option value="pitta">Pitta</option>
+        <option value="kapha">Kapha</option>
+      </select>
+      <button class="btn btn-secondary" onclick="checkAyurveda()" id="ayurBtn">
+        <i data-lucide="search"></i> Check Compatibility
+      </button>
+    </div>
+    <div id="ayurResults" style="margin-top:1rem"></div>
+  </div>
+
+  <!-- Ayurvedic knowledge cards -->
+  <div class="two-col-grid" style="margin-top:1.5rem">
+    <div class="card ayur-info-card">
+      <h3 class="card-title">🚫 Nishidda Aahar</h3>
+      <p class="card-desc" style="margin-bottom:12px">Classic Ayurvedic prohibited food combinations</p>
+      <div class="ayur-rules">
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Milk + Fish</span>
+          <span class="ayur-rule-reason">Opposite qualities — creates Ama (toxins)</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Milk + Salt</span>
+          <span class="ayur-rule-reason">Blocks channels, vitiates blood</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Milk + Sour fruits</span>
+          <span class="ayur-rule-reason">Curdling in stomach disrupts digestion</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Honey + Ghee (equal)</span>
+          <span class="ayur-rule-reason">Toxic when mixed in equal proportions</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Heated Honey</span>
+          <span class="ayur-rule-reason">Honey above 40°C becomes toxic</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Banana + Milk</span>
+          <span class="ayur-rule-reason">Heavy, creates Ama, causes heaviness</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Fruit with meals</span>
+          <span class="ayur-rule-reason">Fruit ferments when eaten with other food</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Cold water after hot food</span>
+          <span class="ayur-rule-reason">Extinguishes digestive fire (Agni)</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Fish + Dairy</span>
+          <span class="ayur-rule-reason">Incompatible proteins, creates toxins</span>
+        </div>
+        
+        <div class="ayur-rule">
+          <span class="ayur-rule-combo">Radish + Milk</span>
+          <span class="ayur-rule-reason">Incompatible, disturbs digestion</span>
+        </div>
+        
+      </div>
+    </div>
+
+    <div class="card ayur-info-card">
+      <h3 class="card-title">✨ Shuddha Aahar</h3>
+      <p class="card-desc" style="margin-bottom:12px">Sattvic pure foods that promote clarity and health</p>
+      <div class="ayur-categories">
+        <div class="ayur-cat sattvic">
+          <strong>🌿 Sattvic (Pure)</strong>
+          <p>Fresh fruits, vegetables, whole grains, legumes, ghee, honey, pure dairy, nuts, seeds, mild spices</p>
+        </div>
+        <div class="ayur-cat rajasic">
+          <strong>🌶️ Rajasic (Stimulating)</strong>
+          <p>Onion, garlic, chili, coffee, tea, spicy food, salty food, sour food</p>
+        </div>
+        <div class="ayur-cat tamasic">
+          <strong>🌑 Tamasic (Heavy/Dull)</strong>
+          <p>Stale food, processed food, alcohol, red meat, leftovers older than 3 hours</p>
+        </div>
+        <div class="ayur-cat tridoshic" style="margin-top:8px">
+          <strong>☯️ Tridoshic Spices</strong>
+          <p>Turmeric, cumin, coriander, ginger, cardamom — balance all three doshas</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     6. MEAL ANALYZER
+══════════════════════════════════════════ -->
+<div class="recipe-section" id="sec-analyzer" style="display:none">
+  <div class="card meal-analyzer-card">
+    <div class="gen-header">
+      <div class="gen-icon">🔬</div>
+      <div>
+        <h3>Meal Analyzer & Optimizer</h3>
+        <p>Paste any recipe — AI analyzes nutrition and suggests improvements</p>
+      </div>
+    </div>
+    <div class="analyzer-form">
+      <input type="text" id="mealName" class="input" placeholder="Meal name (e.g. Pasta Bolognese, Dal Tadka)"/>
+      <textarea id="mealIngredients" class="input textarea" rows="4"
+        placeholder="Ingredients (e.g. 200g pasta, 100g ground beef, tomato sauce, cheese...)"></textarea>
+      <button class="btn btn-secondary" onclick="analyzeMeal()" id="analyzeBtn">
+        <i data-lucide="wand-2"></i> Analyze & Optimize
+      </button>
+    </div>
+    <div class="analysis-result" id="analysisResult" style="display:none">
+      <h4>AI Analysis</h4>
+      <div id="analysisText" class="prose"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     7. RECIPE MEMORY (SAVED FROM AI COACH)
+══════════════════════════════════════════ -->
+<div class="recipe-section" id="sec-memory" style="display:none">
+  <div class="card" style="margin-bottom:1rem">
+    <div class="gen-header">
+      <div class="gen-icon">📌</div>
+      <div>
+        <h3>Recipe Memory</h3>
+        <p>Recipes saved from your AI Coach conversations</p>
+      </div>
+    </div>
+  </div>
+  <div id="savedRecipesContainer">
+    <div class="empty-state" id="savedRecipesEmpty" style="display:none">
+      <div style="font-size:3rem;margin-bottom:1rem">📂</div>
+      <h3>No saved recipes yet</h3>
+      <p>Chat with the AI Coach and click the bookmark icon on any recipe response to save it here.</p>
+      <a href="chat.html" class="btn btn-primary" style="margin-top:1rem"><i data-lucide="message-circle"></i> Open AI Coach</a>
+    </div>
+    <div id="savedRecipesList" class="recipes-grid"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     RECIPE MODAL
+══════════════════════════════════════════ -->
+<div class="modal-overlay" id="recipeModal" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="modal-card">
+    <button class="modal-close" onclick="closeModal()"><i data-lucide="x"></i></button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+</main>
+
+<!-- Mobile bottom nav -->
+<nav class="mobile-nav">
+  <a href="index.html" class="mobile-nav-item ">
+    <i data-lucide="layout-dashboard"></i><span>Home</span>
+  </a>
+  <a href="log.html" class="mobile-nav-item ">
+    <i data-lucide="utensils"></i><span>Log</span>
+  </a>
+  <a href="chat.html" class="mobile-nav-item ">
+    <i data-lucide="bot"></i><span>AI</span>
+  </a>
+  <a href="progress.html" class="mobile-nav-item ">
+    <i data-lucide="trending-up"></i><span>Progress</span>
+  </a>
+  <a href="planner.html" class="mobile-nav-item ">
+    <i data-lucide="calendar-days"></i><span>Plan</span>
+  </a>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+lucide.createIcons();
+
+// Nav toggle
+document.getElementById('navToggle')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('navOverlay').classList.toggle('visible');
+});
+document.getElementById('navOverlay')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('navOverlay').classList.remove('visible');
+});
+
+// Toast
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast-${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Dark/Light mode
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  const dark = document.getElementById('themeIconDark');
+  const light = document.getElementById('themeIconLight');
+  const label = document.getElementById('themeLabel');
+  if (theme === 'light') {
+    dark.style.display = 'none';
+    light.style.display = 'inline';
+    label.textContent = 'Light Mode';
+  } else {
+    dark.style.display = 'inline';
+    light.style.display = 'none';
+    label.textContent = 'Dark Mode';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// Apply saved theme on load
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  applyTheme(saved);
+})();
+
+// PWA service worker
+if ('serviceWorker' in navigator) {
+  Promise.resolve().catch(() => {});
+}
+</script>
+
+<script>
+marked.setOptions({ breaks: true, gfm: true });
+
+// Pre-defined lookup maps (keeps Jinja2 template delimiters clean)
+const DOSHA_EMOJI = {'vata':'🌬️','pitta':'🔥','kapha':'🌊','tridoshic':'☯️'};
+const MEAL_EMOJI  = {'breakfast':'🌅','lunch':'☀️','dinner':'🌙','snack':'🍎'};
+
+// ── Section navigation ─────────────────────────────────────────────────
+function showSection(id, btn) {
+  document.querySelectorAll('.recipe-section').forEach(s => s.style.display = 'none');
+  document.querySelectorAll('.rsec-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('sec-' + id).style.display = 'block';
+  btn.classList.add('active');
+  lucide.createIcons();
+  if (id === 'memory') loadSavedRecipes();
+}
+
+// ── Cuisine region tabs ────────────────────────────────────────────────
+function showRegion(id, btn) {
+  document.querySelectorAll('.cuisine-region').forEach(r => r.style.display = 'none');
+  document.querySelectorAll('.cuisine-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('region-' + id).style.display = 'block';
+  btn.classList.add('active');
+}
+
+// ── Loading helper ────────────────────────────────────────────────────
+function loadingHTML(msg) {
+  return `<div class="loading-recipes"><div class="loading-spinner"></div><p>${msg}</p></div>`;
+}
+
+// ══════════════ 1. AI GENERATOR ══════════════
+function setRecipePrefs(btn, text) {
+  document.getElementById('recipePrefs').value = text;
+  document.querySelectorAll('.gen-chip').forEach(c => c.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+
+async function generateRecipes() {
+  const btn = document.getElementById('genBtn');
+  const prefs = document.getElementById('recipePrefs').value;
+  btn.disabled = true;
+  btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Generating...';
+  lucide.createIcons();
+  const container = document.getElementById('recipesContainer');
+  container.innerHTML = loadingHTML('NutriAI is crafting personalized recipes for your nutrition gaps...');
+  try {
+    const r = await fetch('/api/recipes/suggest', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({preferences: prefs})
+    });
+    const data = await r.json();
+    if (data.recipes?.length) {
+      container.innerHTML = `<div class="section-header">
+        <h2 class="section-title"><i data-lucide="chef-hat"></i> AI Recommended Recipes</h2></div>
+        <div class="recipes-grid">${data.recipes.map(renderRecipeCard).join('')}</div>`;
+      lucide.createIcons();
+    } else {
+      container.innerHTML = `<div class="card"><p class="text-muted">${data.raw || 'No recipes returned. Try again.'}</p></div>`;
+    }
+  } catch(e) {
+    container.innerHTML = '<div class="card"><p style="color:var(--accent-red)">Failed to generate recipes. Please check your connection.</p></div>';
+  }
+  btn.disabled = false; btn.innerHTML = '<i data-lucide="sparkles"></i> Generate';
+  lucide.createIcons();
+}
+
+// ══════════════ 2. FROM MY FRIDGE ══════════════
+let fridgeItems = [];
+
+function handleFridgeKey(e) {
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    const val = document.getElementById('fridgeInput').value.trim().replace(/,$/, '');
+    if (val) addFridgeItem(val);
+    document.getElementById('fridgeInput').value = '';
+  }
+}
+
+function addFridgeItem(name) {
+  if (!name || fridgeItems.includes(name)) return;
+  fridgeItems.push(name);
+  renderFridgeTags();
+}
+
+function removeFridgeItem(name) {
+  fridgeItems = fridgeItems.filter(i => i !== name);
+  renderFridgeTags();
+}
+
+function clearFridge() { fridgeItems = []; renderFridgeTags(); }
+
+function renderFridgeTags() {
+  document.getElementById('fridgeTags').innerHTML = fridgeItems.map((item, idx) =>
+    `<span class="fridge-tag">${esc(item)}<button onclick="removeFridgeItem(fridgeItems[${idx}])" aria-label="Remove">×</button></span>`
+  ).join('');
+}
+
+async function generateFromFridge() {
+  if (fridgeItems.length === 0) { showToast('Add at least one ingredient', 'error'); return; }
+  const btn = document.getElementById('fridgeBtn');
+  btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Finding recipes...';
+  lucide.createIcons();
+  const results = document.getElementById('fridgeResults');
+  results.innerHTML = loadingHTML(`Finding every possible recipe from ${fridgeItems.length} ingredients — all permutations and cooking methods...`);
+  try {
+    const r = await fetch('/api/recipes/from-ingredients', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        ingredients: fridgeItems,
+        dietary_prefs: document.getElementById('fridgeDiet').value,
+        cuisine_hint: document.getElementById('fridgeCuisine').value
+      })
+    });
+    const data = await r.json();
+    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${esc(data.error)}</p></div>`; return; }
+    renderFridgeResults(data);
+  } catch(e) { results.innerHTML = '<div class="card"><p class="text-red">Failed. Try again.</p></div>'; }
+  btn.disabled = false; btn.innerHTML = '<i data-lucide="wand-2"></i> Find All Possible Recipes';
+  lucide.createIcons();
+}
+
+function renderFridgeResults(data) {
+  const recipes = data.recipes || [];
+  if (!recipes.length) { document.getElementById('fridgeResults').innerHTML = '<div class="card"><p class="text-muted">No recipes found. Try adding more ingredients.</p></div>'; return; }
+  document.getElementById('fridgeResults').innerHTML = `
+    <div class="section-header" style="margin-top:1.5rem">
+      <h2 class="section-title"><i data-lucide="utensils"></i> ${data.total_combinations || recipes.length} Possible Recipes</h2>
+      <p class="text-muted" style="font-size:13px">From: ${fridgeItems.join(', ')}</p>
+    </div>
+    <div class="fridge-results-grid">
+      ${recipes.map(r => `
+        <div class="fridge-recipe-card" onclick='openFridgeRecipe(${JSON.stringify(r).replace(/'/g,"&#39;")})'>
+          <div class="fridge-recipe-top">
+            <span class="fridge-recipe-emoji">${r.emoji || '🍽️'}</span>
+            <div>
+              <div class="fridge-recipe-name">${esc(r.name)}</div>
+              <div class="fridge-recipe-meta">
+                <span class="badge badge-ghost">${r.method || ''}</span>
+                <span class="badge badge-ghost">${r.cuisine || ''}</span>
+                <span class="badge badge-ghost">${r.time || ''}</span>
+              </div>
+            </div>
+          </div>
+          <p class="fridge-recipe-desc">${r.description || ''}</p>
+          <div class="fridge-recipe-ingredients">
+            ${(r.ingredients_used || []).map(i => `<span class="fridge-ing-tag has">${i}</span>`).join('')}
+            ${(r.missing_ingredients || []).slice(0,3).map(i => `<span class="fridge-ing-tag need">${i}</span>`).join('')}
+          </div>
+          <div class="fridge-recipe-footer">
+            <span style="font-size:11px;color:var(--accent-teal)">${r.nutrition_highlight || ''}</span>
+            ${r.calories_estimate ? `<span class="stat-pill">🔥 ~${esc(r.calories_estimate)} kcal</span>` : ''}
+          </div>
+        </div>`).join('')}
+    </div>`;
+  lucide.createIcons();
+}
+
+function openFridgeRecipe(r) {
+  document.getElementById('modalContent').innerHTML = `
+    <div class="recipe-modal-header">
+      <div class="recipe-modal-emoji">${r.emoji || '🍽️'}</div>
+      <div><h2>${esc(r.name)}</h2>
+        <div class="recipe-meta">
+          <span>${r.method || ''}</span><span>${r.cuisine || ''}</span><span>${r.time || ''}</span>
+        </div>
+      </div>
+    </div>
+    <p class="recipe-modal-desc">${r.description || ''}</p>
+    <div style="margin-bottom:12px">
+      <strong style="font-size:12px;color:var(--text-muted)">INGREDIENTS YOU HAVE</strong>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        ${(r.ingredients_used||[]).map(i=>`<span class="fridge-ing-tag has">${i}</span>`).join('')}
+      </div>
+    </div>
+    ${r.missing_ingredients?.length ? `<div style="margin-bottom:12px">
+      <strong style="font-size:12px;color:var(--text-muted)">YOU ALSO NEED</strong>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        ${r.missing_ingredients.map(i=>`<span class="fridge-ing-tag need">${i}</span>`).join('')}
+      </div></div>` : ''}
+    <div class="recipe-sections">
+      <div><h4>📋 Steps</h4><ol class="steps-list">${(r.key_steps||[]).map(s=>`<li>${s}</li>`).join('')}</ol></div>
+      <div><h4>✨ Nutrition</h4>
+        <p style="color:var(--accent-teal);font-size:13px">${r.nutrition_highlight || ''}</p>
+        ${r.calories_estimate ? `<p class="text-muted" style="font-size:12px">~${esc(r.calories_estimate)} kcal per serving</p>` : ''}
+      </div>
+    </div>`;
+  document.getElementById('recipeModal').style.display = 'flex';
+  lucide.createIcons();
+}
+
+// ══════════════ 3. VARIATIONS ══════════════
+async function generateVariations() {
+  const name = document.getElementById('varRecipeName').value.trim();
+  if (!name) { showToast('Enter a recipe name', 'error'); return; }
+  const btn = document.getElementById('varBtn');
+  btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Generating variations...';
+  lucide.createIcons();
+  const results = document.getElementById('variationsResults');
+  results.innerHTML = loadingHTML(`Generating every possible variation of "${esc(name)}"...`);
+  try {
+    const r = await fetch('/api/recipes/variations', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        recipe_name: name,
+        base_ingredients: document.getElementById('varIngredients').value,
+        dietary_prefs: document.getElementById('varDiet').value
+      })
+    });
+    const data = await r.json();
+    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${esc(data.error)}</p></div>`; return; }
+    renderVariations(data, name);
+  } catch(e) { results.innerHTML = '<div class="card"><p class="text-red">Failed. Try again.</p></div>'; }
+  btn.disabled = false; btn.innerHTML = '<i data-lucide="shuffle"></i> Generate All Variations';
+  lucide.createIcons();
+}
+
+function renderVariations(data, name) {
+  const vars = data.variations || [];
+  const subs = data.substitution_guide || {};
+  let subsHtml = '';
+  const subCats = Object.entries(subs).filter(([,v]) => v?.length);
+  if (subCats.length) {
+    subsHtml = `<div class="card" style="margin-top:1rem">
+      <h3 class="card-title"><i data-lucide="replace"></i> Ingredient Substitution Guide</h3>
+      <div class="subs-grid">
+        ${subCats.map(([cat, items]) => `
+          <div class="sub-category">
+            <div class="sub-cat-title">${cat.charAt(0).toUpperCase()+cat.slice(1)}</div>
+            ${items.map(s => `<div class="sub-item">
+              <span class="sub-orig">${s.original || ''}</span>
+              <span class="sub-arrow">→</span>
+              <span class="sub-new">${s.sub || s.substitute || ''}</span>
+              <span class="sub-note">${s.ratio || ''} ${s.note ? '· '+s.note : ''}</span>
+            </div>`).join('')}
+          </div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  document.getElementById('variationsResults').innerHTML = `
+    <div class="section-header" style="margin-top:1.5rem">
+      <h2 class="section-title"><i data-lucide="layers"></i> ${data.total_variations || vars.length} Ways to Make ${esc(name)}</h2>
+    </div>
+    <div class="variations-grid">
+      ${vars.map(v => `
+        <div class="variation-card">
+          <div class="var-type-badge">${v.type || 'Variation'}</div>
+          <div class="var-name">${esc(v.name)}</div>
+          <p class="var-desc">${v.description || ''}</p>
+          ${v.key_changes?.length ? `<ul class="var-changes">${v.key_changes.map(c=>`<li>${c}</li>`).join('')}</ul>` : ''}
+          ${v.ingredient_swaps?.length ? `<div class="var-swaps">
+            ${v.ingredient_swaps.map(s=>`<span class="swap-tag"><del>${esc(s.original)}</del> → ${esc(s.substitute)}</span>`).join('')}
+          </div>` : ''}
+          <div class="var-footer">
+            <span class="badge badge-ghost">${v.time || ''}</span>
+            <span class="badge badge-ghost">${v.difficulty || ''}</span>
+            ${v.best_for ? `<span class="badge badge-green">${esc(v.best_for)}</span>` : ''}
+          </div>
+          ${v.nutrition_impact ? `<div class="var-nutrition">${esc(v.nutrition_impact)}</div>` : ''}
+        </div>`).join('')}
+    </div>
+    ${subsHtml}`;
+  lucide.createIcons();
+}
+
+// ══════════════ 4. WORLD CUISINES ══════════════
+async function getCuisineRecipe(cuisine) {
+  showSection('ai-gen', document.querySelector('.rsec-tab'));
+  document.getElementById('recipePrefs').value = `${cuisine} cuisine — authentic, traditional, nutritious`;
+  generateRecipes();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+// ══════════════ 5. AYURVEDA ══════════════
+let selectedDosha = '';
+
+function selectDosha(dosha, el) {
+  selectedDosha = dosha;
+  document.querySelectorAll('.dosha-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+async function getDoshaRecipes() {
+  if (!selectedDosha) { showToast('Select a dosha first', 'error'); return; }
+  const btn = document.getElementById('doshaBtn');
+  btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Generating...';
+  lucide.createIcons();
+  const results = document.getElementById('doshaResults');
+  results.innerHTML = loadingHTML(`Generating ${selectedDosha} dosha recipes with Ayurvedic wisdom...`);
+  try {
+    const r = await fetch('/api/recipes/dosha', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({dosha: selectedDosha, season: document.getElementById('doshaSeasonSelect').value})
+    });
+    const data = await r.json();
+    if (data.error) { results.innerHTML = `<div class="card"><p class="text-red">${esc(data.error)}</p></div>`; return; }
+    renderDoshaResults(data);
+  } catch(e) { results.innerHTML = '<div class="card"><p class="text-red">Failed. Try again.</p></div>'; }
+  btn.disabled = false; btn.innerHTML = '<i data-lucide="leaf"></i> Get Dosha Recipes';
+  lucide.createIcons();
+}
+
+function renderDoshaResults(data) {
+  const recipes = data.recipes || [];
+  const doshaEmoji = {vata:'🌬️', pitta:'🔥', kapha:'🌊', tridoshic:'☯️'};
+  document.getElementById('doshaResults').innerHTML = `
+    <div class="card dosha-summary-card">
+      <h3 class="card-title">${doshaEmoji[data.dosha] || '🌿'} ${data.dosha?.charAt(0).toUpperCase()+data.dosha?.slice(1)} Dosha</h3>
+      <p style="color:var(--text-secondary);margin-bottom:12px">${data.dosha_description || ''}</p>
+      <div class="dosha-foods-grid">
+        <div>
+          <strong style="color:var(--accent-green);font-size:12px">✅ FAVOR</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+            ${(data.foods_to_favor||[]).slice(0,8).map(f=>`<span class="fridge-ing-tag has">${f}</span>`).join('')}
+          </div>
+        </div>
+        <div>
+          <strong style="color:var(--accent-red);font-size:12px">❌ AVOID</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+            ${(data.foods_to_avoid||[]).slice(0,8).map(f=>`<span class="fridge-ing-tag need">${f}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="recipes-grid" style="margin-top:1rem">
+      ${recipes.map(r => `
+        <div class="recipe-card ayur-recipe-card" onclick='openAyurRecipe(${JSON.stringify(r).replace(/'/g,"&#39;")})'>
+          <div class="recipe-emoji">${r.emoji || '🌿'}</div>
+          <div class="recipe-info">
+            <h4 class="recipe-name">${esc(r.name)}</h4>
+            <p class="recipe-desc">${r.description || ''}</p>
+            <div class="recipe-meta">
+              <span>${r.time || ''}</span>
+              <span>${r.meal_type || ''}</span>
+            </div>
+            <div class="recipe-nutrients">${r.ayurvedic_benefit || r.dosha_effect || ''}</div>
+          </div>
+        </div>`).join('')}
+    </div>`;
+  lucide.createIcons();
+}
+
+function openAyurRecipe(r) {
+  document.getElementById('modalContent').innerHTML = `
+    <div class="recipe-modal-header">
+      <div class="recipe-modal-emoji">${r.emoji || '🌿'}</div>
+      <div><h2>${esc(r.name)}</h2>
+        <div class="recipe-meta"><span>${esc(r.meal_type||'')}</span><span>${esc(r.time||'')}</span></div>
+      </div>
+    </div>
+    ${r.description ? `<p class="recipe-modal-desc">${esc(r.description)}</p>` : ''}
+    ${r.key_ayurvedic_ingredients?.length ? `<div class="recipe-tags">
+      ${r.key_ayurvedic_ingredients.map(i=>`<span class="tag" style="background:rgba(34,197,94,0.1);border-color:rgba(34,197,94,0.3);color:#4ade80">🌿 ${i}</span>`).join('')}
+    </div>` : ''}
+    ${r.nutrition_per_serving ? `<div class="recipe-macros-bar">
+      <div class="rmb-item"><span class="rmb-val">🔥 ${esc(r.nutrition_per_serving.calories||0)}</span><span>kcal</span></div>
+      <div class="rmb-item"><span class="rmb-val">💪 ${esc(r.nutrition_per_serving.protein||0)}g</span><span>protein</span></div>
+    </div>` : ''}
+    <div class="recipe-sections">
+      <div><h4><i data-lucide="list"></i> Ingredients</h4>
+        <ul class="ingredients-list">${(r.ingredients||[]).map(i=>`<li>${i}</li>`).join('')}</ul>
+      </div>
+      <div><h4><i data-lucide="chef-hat"></i> Steps</h4>
+        <ol class="steps-list">${(r.steps||[]).map(s=>`<li>${s}</li>`).join('')}</ol>
+      </div>
+    </div>
+    ${r.best_time_to_eat ? `<div class="chef-tip" style="background:rgba(34,197,94,0.08);border-color:rgba(34,197,94,0.25)"><i data-lucide="clock"></i> <strong>Best Time:</strong> ${esc(r.best_time_to_eat)}</div>` : ''}
+    ${r.ayurvedic_benefit ? `<div class="chef-tip"><i data-lucide="leaf"></i> <strong>Ayurvedic Benefit:</strong> ${esc(r.ayurvedic_benefit)}</div>` : ''}`;
+  document.getElementById('recipeModal').style.display = 'flex';
+  lucide.createIcons();
+}
+
+async function checkAyurveda() {
+  const ing = document.getElementById('ayurIngredients').value.trim();
+  if (!ing) { showToast('Enter ingredients to check', 'error'); return; }
+  const btn = document.getElementById('ayurBtn');
+  btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Checking...';
+  lucide.createIcons();
+  const results = document.getElementById('ayurResults');
+  results.innerHTML = loadingHTML('Analyzing Ayurvedic compatibility...');
+  try {
+    const r = await fetch('/api/recipes/ayurvedic-check', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        ingredients: ing.split(',').map(i=>i.trim()).filter(Boolean),
+        dosha: document.getElementById('ayurDosha').value
+      })
+    });
+    const data = await r.json();
+    renderAyurResults(data);
+  } catch(e) { results.innerHTML = '<div class="card"><p class="text-red">Failed. Try again.</p></div>'; }
+  btn.disabled = false; btn.innerHTML = '<i data-lucide="search"></i> Check Compatibility';
+  lucide.createIcons();
+}
+
+function renderAyurResults(data) {
+  const scoreColor = data.ayurvedic_score >= 8 ? 'var(--accent-green)' : data.ayurvedic_score >= 5 ? 'var(--accent-amber)' : 'var(--accent-red)';
+  const warnings = data.nishidda_warnings || [];
+  const flags = data.viruddhahara_flags || [];
+  const classif = data.shuddha_classification || [];
+  const dosha = data.dosha_analysis || {};
+  const prep = data.optimal_preparation || {};
+
+  document.getElementById('ayurResults').innerHTML = `
+    <!-- Score -->
+    <div class="ayur-result-header">
+      <div class="ayur-score" style="border-color:${scoreColor}">
+        <span style="font-size:2rem;font-weight:800;color:${scoreColor}">${data.ayurvedic_score || '?'}</span>
+        <span style="font-size:11px;color:var(--text-muted)">/10</span>
+      </div>
+      <div>
+        <div style="font-weight:700;font-size:16px">${data.overall_compatibility || 'Unknown'}</div>
+        <div style="color:var(--text-muted);font-size:12px">Ayurvedic compatibility score</div>
+      </div>
+    </div>
+
+    <!-- Nishidda warnings -->
+    ${warnings.length ? `<div class="ayur-section">
+      <h4 class="ayur-section-title">🚫 Nishidda Aahar Warnings (${warnings.length})</h4>
+      ${warnings.map(w => `<div class="ayur-warning ${w.severity==='high'?'high':'medium'}">
+        <div class="ayur-warn-combo">⚠️ ${esc(w.combination)}</div>
+        <div class="ayur-warn-reason">${esc(w.reason)}</div>
+        ${w.remedy ? `<div class="ayur-warn-remedy">💡 ${esc(w.remedy)}</div>` : ''}
+      </div>`).join('')}
+    </div>` : `<div class="ayur-section"><p style="color:var(--accent-green)">✅ No Nishidda Aahar violations found!</p></div>`}
+
+    <!-- Viruddhahara -->
+    ${flags.length ? `<div class="ayur-section">
+      <h4 class="ayur-section-title">⚡ Viruddhahara (Incompatible Qualities)</h4>
+      ${flags.map(f => `<div class="ayur-warning medium">
+        <div class="ayur-warn-combo">${(f.ingredients||[]).join(' + ')}</div>
+        <div class="ayur-warn-reason">${f.issue || ''}</div>
+        ${f.remedy ? `<div class="ayur-warn-remedy">💡 ${esc(f.remedy)}</div>` : ''}
+      </div>`).join('')}
+    </div>` : ''}
+
+    <!-- Shuddha classification -->
+    ${classif.length ? `<div class="ayur-section">
+      <h4 class="ayur-section-title">✨ Shuddha Aahar Classification</h4>
+      <div class="classif-grid">
+        ${classif.map(c => `<div class="classif-item">
+          <span class="classif-ing">${c.ingredient}</span>
+          <span class="classif-type ${(c.type||'').toLowerCase()}">${c.type}</span>
+          <span class="classif-quality">${c.quality || ''}</span>
+        </div>`).join('')}
+      </div>
+    </div>` : ''}
+
+    <!-- Dosha impact -->
+    ${Object.keys(dosha).length ? `<div class="ayur-section">
+      <h4 class="ayur-section-title">🔮 Dosha Impact</h4>
+      <div class="dosha-impact-grid">
+        ${Object.entries(dosha).map(([d, info]) => `<div class="dosha-impact-card">
+          <div class="di-dosha">${DOSHA_EMOJI[d]||'☯️'} ${d.charAt(0).toUpperCase()+d.slice(1)}</div>
+          <div class="di-impact" style="color:${info.impact?.toLowerCase().includes('balanc')?'var(--accent-green)':'var(--accent-amber)'}">${esc(info.impact||'')}</div>
+          <div class="di-score">${esc(info.score||'')}/10</div>
+          <div class="di-tip">${esc(info.tip||'')}</div>
+        </div>`).join('')}
+      </div>
+    </div>` : ''}
+
+    <!-- Optimal preparation -->
+    ${prep.best_time ? `<div class="ayur-section">
+      <h4 class="ayur-section-title">🍃 Optimal Preparation</h4>
+      <div class="prep-grid">
+        ${prep.best_time ? `<div class="prep-item"><span>⏰ Best Time</span><strong>${esc(prep.best_time)}</strong></div>` : ''}
+        ${prep.cooking_method ? `<div class="prep-item"><span>🍳 Method</span><strong>${esc(prep.cooking_method)}</strong></div>` : ''}
+        ${prep.spices_to_add?.length ? `<div class="prep-item"><span>✅ Add Spices</span><strong>${prep.spices_to_add.join(', ')}</strong></div>` : ''}
+        ${prep.spices_to_avoid?.length ? `<div class="prep-item"><span>❌ Avoid</span><strong>${prep.spices_to_avoid.join(', ')}</strong></div>` : ''}
+      </div>
+      ${prep.eating_tips?.length ? `<ul style="margin-top:8px;padding-left:16px;font-size:13px;color:var(--text-secondary)">${prep.eating_tips.map(t=>`<li>${t}</li>`).join('')}</ul>` : ''}
+    </div>` : ''}
+
+    ${data.ayurvedic_recipe_suggestion ? `<div class="chef-tip" style="margin-top:1rem">
+      <i data-lucide="leaf"></i><div><strong>Suggested Recipe:</strong> ${esc(data.ayurvedic_recipe_suggestion)}</div>
+    </div>` : ''}`;
+  lucide.createIcons();
+}
+
+// ══════════════ 6. MEAL ANALYZER ══════════════
+async function analyzeMeal() {
+  const btn = document.getElementById('analyzeBtn');
+  const name = document.getElementById('mealName').value.trim();
+  const ingredients = document.getElementById('mealIngredients').value.trim();
+  if (!name && !ingredients) { showToast('Enter a meal name or ingredients', 'error'); return; }
+  btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Analyzing...';
+  lucide.createIcons();
+  try {
+    const r = await fetch('/api/meal/analyze', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({food_name: name, ingredients})
+    });
+    const d = await r.json();
+    document.getElementById('analysisText').innerHTML = renderMarkdown(d.analysis || d.error || 'Could not analyze.');
+    document.getElementById('analysisResult').style.display = 'block';
+  } catch(e) { showToast('Analysis failed', 'error'); }
+  btn.disabled = false; btn.innerHTML = '<i data-lucide="wand-2"></i> Analyze & Optimize';
+  lucide.createIcons();
+}
+
+// ══════════════ SHARED ══════════════
+function renderRecipeCard(r) {
+  return `<div class="recipe-card" onclick='openRecipe(${JSON.stringify(r).replace(/'/g,"&#39;")})'>
+    <div class="recipe-emoji">${esc(r.emoji||'🍽️')}</div>
+    <div class="recipe-info">
+      <h4 class="recipe-name">${esc(r.name)}</h4>
+      <p class="recipe-desc">${esc(r.description||'')}</p>
+      <div class="recipe-meta">
+        <span><i data-lucide="clock"></i>${esc(r.time||'')}</span>
+        <span>${esc(r.difficulty||'')}</span>
+        ${r.nutrition_per_serving?.calories?`<span>🔥${esc(r.nutrition_per_serving.calories)} kcal</span>`:''}
+      </div>
+      ${r.nutrients_addressed?.length?`<div class="recipe-nutrients">Boosts: ${r.nutrients_addressed.join(', ')}</div>`:''}
+    </div>
+  </div>`;
+}
+
+function openRecipe(r) {
+  const n = r.nutrition_per_serving || {};
+  document.getElementById('modalContent').innerHTML = `
+    <div class="recipe-modal-header">
+      <div class="recipe-modal-emoji">${esc(r.emoji||'🍽️')}</div>
+      <div><h2>${esc(r.name)}</h2>
+        <div class="recipe-meta"><span><i data-lucide="clock"></i>${esc(r.time||'')}</span><span>${esc(r.difficulty||'')}</span></div>
+      </div>
+    </div>
+    ${r.description?`<p class="recipe-modal-desc">${esc(r.description)}</p>`:''}
+    ${n.calories?`<div class="recipe-macros-bar">
+      <div class="rmb-item"><span class="rmb-val">🔥 ${esc(n.calories)}</span><span>kcal</span></div>
+      <div class="rmb-item"><span class="rmb-val">💪 ${esc(n.protein||0)}g</span><span>protein</span></div>
+      <div class="rmb-item"><span class="rmb-val">🌾 ${esc(n.carbs||0)}g</span><span>carbs</span></div>
+      <div class="rmb-item"><span class="rmb-val">🥑 ${esc(n.fat||0)}g</span><span>fat</span></div>
+    </div>`:''}
+    ${r.nutrients_addressed?.length?`<div class="recipe-tags">${r.nutrients_addressed.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`:''}
+    <div class="recipe-sections">
+      <div><h4><i data-lucide="list"></i> Ingredients</h4>
+        <ul class="ingredients-list">${(r.ingredients||[]).map(i=>`<li>${i}</li>`).join('')}</ul>
+      </div>
+      <div><h4><i data-lucide="chef-hat"></i> Steps</h4>
+        <ol class="steps-list">${(r.steps||[]).map(s=>`<li>${s}</li>`).join('')}</ol>
+      </div>
+    </div>
+    ${r.chef_tip?`<div class="chef-tip"><i data-lucide="lightbulb"></i><strong>Chef's Tip:</strong> ${esc(r.chef_tip)}</div>`:''}`;
+  document.getElementById('recipeModal').style.display = 'flex';
+  lucide.createIcons();
+}
+
+function closeModal() { document.getElementById('recipeModal').style.display = 'none'; }
+
+// ══════════════ RECIPE MEMORY ══════════════
+async function loadSavedRecipes() {
+  try {
+    const r = await fetch('/api/recipes/saved');
+    const recipes = await r.json();
+    const list = document.getElementById('savedRecipesList');
+    const empty = document.getElementById('savedRecipesEmpty');
+    if (!recipes.length) {
+      empty.style.display = 'block';
+      list.innerHTML = '';
+    } else {
+      empty.style.display = 'none';
+      list.innerHTML = recipes.map(rec => `
+        <div class="saved-recipe-card card">
+          <div class="saved-recipe-header">
+            <div>
+              <h4 class="saved-recipe-name"><i data-lucide="bookmark"></i> ${esc(rec.name)}</h4>
+              <span class="text-muted" style="font-size:12px">${esc(rec.created_at)}</span>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="deleteSavedRecipe(${esc(rec.id)}, this)" title="Delete">
+              <i data-lucide="trash-2"></i>
+            </button>
+          </div>
+          <div class="saved-recipe-content">${renderMarkdown(rec.content)}</div>
+        </div>`).join('');
+      lucide.createIcons();
+    }
+  } catch(e) { console.error('Failed to load saved recipes', e); }
+}
+
+async function deleteSavedRecipe(id, btn) {
+  if (!confirm('Delete this saved recipe?')) return;
+  try {
+    await fetch('/api/recipes/saved/' + id, {method: 'DELETE'});
+    btn.closest('.saved-recipe-card').remove();
+    const remaining = document.querySelectorAll('.saved-recipe-card').length;
+    if (!remaining) {
+      document.getElementById('savedRecipesEmpty').style.display = 'block';
+    }
+  } catch(e) { alert('Failed to delete recipe'); }
+}
+
+// ══════════════ MY PANTRY ══════════════
+let pantryData = [];
+let pantryCuisineHint = '';
+
+async function loadPantryForRecipes() {
+  const r = await fetch('/api/pantry');
+  pantryData = await r.json();
+  const container = document.getElementById('pantryChipsRecipe');
+  const empty = document.getElementById('pantryChipsEmpty');
+  if (!pantryData.length) {
+    container.innerHTML = '';
+    empty.style.display = '';
+    container.appendChild(empty);
+    return;
+  }
+  empty.style.display = 'none';
+  container.innerHTML = pantryData.map(i =>
+    `<span class="pantry-chip"><span class="pantry-chip-name">${esc(i.name)}</span>${i.quantity ? `<span class="pantry-chip-qty">${esc(i.quantity)}</span>` : ''}</span>`
+  ).join('');
+}
+
+function setPantryCuisine(btn, cuisine) {
+  document.querySelectorAll('#sec-pantry .gen-chip').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  pantryCuisineHint = cuisine;
+}
+
+async function generateFromPantry() {
+  if (!pantryData.length) {
+    showToast('Add ingredients to your pantry first!', 'error');
+    window.location.href = 'grocery.html';
+    return;
+  }
+  const btn = document.getElementById('pantryGenBtn');
+  btn.disabled = true;
+  document.getElementById('pantryRecipesLoading').style.display = 'block';
+  document.getElementById('pantryRecipesContainer').innerHTML = '';
+  document.getElementById('pantryRecipesEmpty').style.display = 'none';
+
+  const ingredients = pantryData.map(i => i.name + (i.quantity ? ` (${esc(i.quantity)})` : ''));
+  try {
+    const r = await fetch('/api/recipes/from-ingredients', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ingredients, cuisine_hint: pantryCuisineHint})
+    });
+    const data = await r.json();
+    document.getElementById('pantryRecipesLoading').style.display = 'none';
+    if (data.error) { showToast(data.error, 'error'); return; }
+    renderFromIngredients(data, 'pantryRecipesContainer');
+  } catch(e) {
+    document.getElementById('pantryRecipesLoading').style.display = 'none';
+    showToast('Failed to generate recipes. Try again.', 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  lucide.createIcons();
+  loadPantryForRecipes();
+
+  // Auto-switch to pantry tab if coming from grocery page
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('pantry')) {
+    const tab = document.getElementById('pantryTabBtn');
+    if (tab) tab.click();
+  }
+});
+</script>
+
+<div id="demo-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;max-width:92vw;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(45,212,191,.5);border-radius:999px;padding:8px 16px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)">Demo with sample data. AI answers are pre-written, and changes reset when you reload. <a href="https://github.com/Benarji-kasimkota/chef_builder" style="color:#5eead4">Source code</a> <button onclick="this.parentNode.remove()" aria-label="Hide" style="background:none;border:0;color:#94a3b8;cursor:pointer;margin-left:6px">✕</button></div>
+</body>
+</html>

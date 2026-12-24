@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<script src="demo-data.js"></script><script src="demo-api.js"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<title>Food Log — Chef Builder</title>
+<!-- PWA -->
+<link rel="manifest" href="static/manifest.json"/>
+<meta name="theme-color" content="#0f1117"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<link rel="apple-touch-icon" href="static/icon-192.png"/>
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<!-- Third-party scripts: pinned versions + Subresource Integrity -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script>
+// Escape text before putting it into innerHTML (food names from USDA /
+// Open Food Facts and AI output are third-party data).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Markdown from the AI, sanitized so it can't inject scripts or handlers.
+function renderMarkdown(md) {
+  const html = window.marked ? marked.parse(String(md ?? ''), { breaks: true, gfm: true }) : esc(md);
+  return window.DOMPurify ? DOMPurify.sanitize(html) : esc(md);
+}
+// Readable chart text on the dark theme
+if (window.Chart) {
+  Chart.defaults.color = '#9fb0c3';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family = "'Inter', sans-serif";
+}
+</script>
+<link rel="stylesheet" href="static/css/style.css"/>
+
+</head>
+<body>
+<!-- Ambient background -->
+<div class="ambient-bg">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">🍃</div>
+    <span class="brand-text">Chef<span class="accent">Builder</span></span>
+  </div>
+  <div class="sidebar-nav">
+    <a href="index.html" class="nav-item ">
+      <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
+    </a>
+    <a href="log.html" class="nav-item active">
+      <i data-lucide="utensils"></i><span>Food Log</span>
+    </a>
+    <a href="chat.html" class="nav-item ">
+      <i data-lucide="bot"></i><span>AI Coach</span>
+    </a>
+    <a href="recipes.html" class="nav-item ">
+      <i data-lucide="chef-hat"></i><span>Recipes</span>
+    </a>
+    <a href="planner.html" class="nav-item ">
+      <i data-lucide="calendar-days"></i><span>Meal Planner</span>
+    </a>
+    <a href="grocery.html" class="nav-item ">
+      <i data-lucide="shopping-cart"></i><span>Grocery List</span>
+    </a>
+    <a href="mindfulness.html" class="nav-item ">
+      <i data-lucide="brain"></i><span>Mindfulness</span>
+    </a>
+    <a href="progress.html" class="nav-item ">
+      <i data-lucide="trending-up"></i><span>Progress</span>
+    </a>
+    <div class="nav-divider"></div>
+    <a href="profile.html" class="nav-item ">
+      <i data-lucide="user-circle"></i><span>Profile</span>
+    </a>
+  </div>
+  <div class="sidebar-footer">
+    <!-- Dark mode toggle -->
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+      <i data-lucide="moon" id="themeIconDark"></i>
+      <i data-lucide="sun" id="themeIconLight" style="display:none"></i>
+      <span id="themeLabel">Dark Mode</span>
+    </button>
+    <div class="ai-badge">
+      <i data-lucide="sparkles"></i>
+      <span>Powered by Gemini AI</span>
+    </div>
+  </div>
+</nav>
+
+<!-- Mobile nav toggle -->
+<button class="nav-toggle" id="navToggle" aria-label="Toggle menu">
+  <i data-lucide="menu"></i>
+</button>
+<div class="nav-overlay" id="navOverlay"></div>
+
+<!-- Main content -->
+<main class="main-content" id="main">
+  
+<div class="page-header">
+  <div>
+    <p class="page-subtitle">Thursday, December 24</p>
+    <h1 class="page-title">Food <span class="accent">Log</span></h1>
+  </div>
+</div>
+
+<!-- Log mode tabs -->
+<div class="log-mode-tabs">
+  <button class="log-mode-tab active" onclick="switchLogMode('search', this)">
+    <i data-lucide="search"></i> Search Food
+  </button>
+  <button class="log-mode-tab" onclick="switchLogMode('dish', this)">
+    <i data-lucide="chef-hat"></i> Build Custom Dish
+  </button>
+</div>
+
+<!-- ── MODE 1: Search & Add Food ── -->
+<div class="card add-food-card" id="mode-search">
+  <div class="card-header">
+    <h3 class="card-title"><i data-lucide="search"></i> Search & Add Food</h3>
+    <div style="display:flex;gap:0.5rem">
+      <button class="btn btn-sm btn-ghost" onclick="openBarcodeModal()">
+        <i data-lucide="scan-barcode"></i> Barcode
+      </button>
+      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('imageUpload').click()">
+        <i data-lucide="camera"></i> Photo
+      </button>
+      <input type="file" id="imageUpload" accept="image/*" style="display:none" onchange="analyzeImage(this)">
+    </div>
+  </div>
+  <div class="food-search-form">
+    <div class="search-field">
+      <input type="text" id="foodSearch" class="input"
+        placeholder="Search in any language — chicken, चावल, 鸡肉, poulet, arroz..." autocomplete="off"/>
+      <div class="search-dropdown" id="searchDropdown"></div>
+    </div>
+    <div class="search-controls">
+      <select id="mealType" class="input select-input">
+        <option value="breakfast">🌅 Breakfast</option>
+        <option value="lunch" selected>☀️ Lunch</option>
+        <option value="dinner">🌙 Dinner</option>
+        <option value="snack">🍎 Snack</option>
+      </select>
+      <!-- Quantity + Unit selector -->
+      <div class="qty-unit-wrap">
+        <input type="number" id="quantity" class="input qty-input" value="100" min="0.1" step="0.5" placeholder="Amount"/>
+        <select id="qtyUnitSelect" class="input unit-select" onchange="onUnitChange()">
+          <option value="g">g</option>
+          <option value="kg">kg</option>
+          <option value="ml">ml</option>
+          <option value="l">L</option>
+          <option value="cup">cup</option>
+          <option value="tbsp">tbsp</option>
+          <option value="tsp">tsp</option>
+          <option value="oz">oz</option>
+          <option value="pcs">pcs</option>
+          <option value="serving">serving</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" id="addFoodBtn" disabled onclick="addFood()">
+        <i data-lucide="plus"></i> Add
+      </button>
+    </div>
+  </div>
+  <!-- Selected food preview -->
+  <div class="food-preview" id="foodPreview" style="display:none">
+    <div class="preview-name" id="previewName"></div>
+    <div class="preview-macros" id="previewMacros"></div>
+    <div class="preview-conversion" id="previewConversion" style="font-size:11px;color:var(--text-muted);margin-top:4px"></div>
+  </div>
+</div>
+
+<!-- ── MODE 2: Custom Dish Builder ── -->
+<div class="card custom-dish-card" id="mode-dish" style="display:none">
+  <div class="card-header">
+    <h3 class="card-title"><i data-lucide="chef-hat"></i> Build a Custom Dish</h3>
+    <span class="text-muted" style="font-size:12px">Enter all ingredients with quantities → AI calculates nutrition</span>
+  </div>
+
+  <div class="dish-builder">
+    <div class="form-row">
+      <div class="form-group" style="flex:2">
+        <label class="form-label">Dish Name</label>
+        <input type="text" id="dishName" class="input" placeholder="e.g. Dal Chawal, Pasta Bolognese, Egg Fried Rice..."/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Meal Type</label>
+        <select id="dishMealType" class="input select-input">
+          <option value="breakfast">🌅 Breakfast</option>
+          <option value="lunch" selected>☀️ Lunch</option>
+          <option value="dinner">🌙 Dinner</option>
+          <option value="snack">🍎 Snack</option>
+        </select>
+      </div>
+      <div class="form-group" style="max-width:90px">
+        <label class="form-label">Servings</label>
+        <input type="number" id="dishServings" class="input" value="1" min="1" max="20" step="0.5"/>
+      </div>
+    </div>
+
+    <!-- Ingredient rows -->
+    <div class="dish-ing-header">
+      <span>Ingredient</span>
+      <span>Quantity</span>
+      <span>Unit</span>
+      <span></span>
+    </div>
+    <div id="dishIngredients">
+      <!-- Dynamic rows injected here -->
+    </div>
+    <button class="btn btn-ghost btn-sm" onclick="addDishIngredientRow()" style="margin-top:6px">
+      <i data-lucide="plus"></i> Add Ingredient
+    </button>
+
+    <!-- Quick add common ingredients -->
+    <div class="dish-quick-add">
+      <span class="text-muted" style="font-size:12px">Quick add:</span>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Rice')">Rice</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Dal')">Dal</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Chicken')">Chicken</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Eggs')">Eggs</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Milk')">Milk</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Oil')">Oil</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Onion')">Onion</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Tomato')">Tomato</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Potato')">Potato</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Paneer')">Paneer</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Wheat flour')">Wheat flour</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Sugar')">Sugar</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Salt')">Salt</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Ghee')">Ghee</button>
+      
+      <button class="fridge-quick-btn" onclick="quickAddDishIng('Spinach')">Spinach</button>
+      
+    </div>
+
+    <!-- Cooking method -->
+    <div class="form-group" style="margin-top:1rem">
+      <label class="form-label">Cooking Method & Process <span class="text-muted">(optional but improves accuracy)</span></label>
+      <textarea id="dishCookingMethod" class="input textarea" rows="3"
+        placeholder="Describe how you made this dish — e.g. 'Sautéed onions in 2 tbsp oil for 5 min, added spices, pressure cooked dal for 3 whistles, mixed with steamed rice'"></textarea>
+    </div>
+
+    <button class="btn btn-primary" onclick="calculateDishNutrition()" id="calcDishBtn">
+      <i data-lucide="calculator"></i> Calculate Nutrition
+    </button>
+  </div>
+
+  <!-- Dish nutrition result -->
+  <div id="dishNutritionResult" style="display:none;margin-top:1.5rem">
+    <div class="dish-result-header">
+      <h4 id="dishResultTitle"></h4>
+      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('dishNutritionResult').style.display='none'">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+    <div class="dish-macro-grid" id="dishMacroGrid"></div>
+    <div id="dishIngBreakdown"></div>
+    <div id="dishHealthNotes" class="dish-health-notes"></div>
+    <button class="btn btn-primary" onclick="logCustomDish()" id="logDishBtn" style="margin-top:1rem;width:100%">
+      <i data-lucide="plus"></i> Log This Dish
+    </button>
+  </div>
+</div>
+
+<!-- Barcode Modal -->
+<div class="modal-overlay" id="barcodeModal" style="display:none" onclick="if(event.target===this)closeBarcodeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3><i data-lucide="scan-barcode"></i> Barcode Lookup</h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeBarcodeModal()"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-body">
+      <p class="text-muted" style="margin-bottom:1rem">Enter the barcode number from the product packaging.</p>
+      <div class="form-group">
+        <label class="form-label">Barcode Number</label>
+        <div style="display:flex;gap:0.5rem">
+          <input type="text" id="barcodeInput" class="input" placeholder="e.g. 0041196898612" inputmode="numeric"
+            onkeydown="if(event.key==='Enter')lookupBarcode()">
+          <button class="btn btn-primary" onclick="lookupBarcode()">Look Up</button>
+        </div>
+      </div>
+      <div id="barcodeResult" style="margin-top:1rem"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Image Analysis Modal -->
+<div class="modal-overlay" id="imageModal" style="display:none" onclick="if(event.target===this)closeImageModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3><i data-lucide="camera"></i> Meal Photo Analysis</h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeImageModal()"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-body" id="imageModalBody">
+      <div style="text-align:center;padding:2rem;color:var(--text-muted)">
+        <div style="font-size:3rem">📸</div>
+        <p>Analyzing your meal with AI Vision...</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Today's Log -->
+<div class="two-col-grid">
+  <div>
+    <!-- Meal Groups -->
+    
+    
+    
+    <div class="card meal-group">
+      <h3 class="meal-group-title">🌅 Breakfast</h3>
+      
+      <div class="food-log-item" id="log-289">
+        <div class="food-log-info">
+          <span class="food-log-name">Oats / Oatmeal (cooked)</span>
+          <span class="food-log-meta">60g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">41 kcal</span>
+          <span class="macro-badge prot">1.4g P</span>
+          <span class="macro-badge carb">7.2g C</span>
+          <span class="macro-badge fat">0.8g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(289)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="food-log-item" id="log-290">
+        <div class="food-log-info">
+          <span class="food-log-name">Blueberries</span>
+          <span class="food-log-meta">80g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">46 kcal</span>
+          <span class="macro-badge prot">0.6g P</span>
+          <span class="macro-badge carb">11.6g C</span>
+          <span class="macro-badge fat">0.2g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(290)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="food-log-item" id="log-291">
+        <div class="food-log-info">
+          <span class="food-log-name">Greek Yogurt (plain, full fat)</span>
+          <span class="food-log-meta">150g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">146 kcal</span>
+          <span class="macro-badge prot">13.5g P</span>
+          <span class="macro-badge carb">5.4g C</span>
+          <span class="macro-badge fat">7.5g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(291)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="meal-group-total">
+        
+        
+        Total: 232 kcal
+      </div>
+    </div>
+    
+    
+    
+    
+    <div class="card meal-group">
+      <h3 class="meal-group-title">☀️ Lunch</h3>
+      
+      <div class="food-log-item" id="log-292">
+        <div class="food-log-info">
+          <span class="food-log-name">Chicken Breast (cooked)</span>
+          <span class="food-log-meta">150g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">248 kcal</span>
+          <span class="macro-badge prot">46.5g P</span>
+          <span class="macro-badge carb">0.0g C</span>
+          <span class="macro-badge fat">5.4g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(292)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="food-log-item" id="log-293">
+        <div class="food-log-info">
+          <span class="food-log-name">Quinoa (cooked)</span>
+          <span class="food-log-meta">180g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">216 kcal</span>
+          <span class="macro-badge prot">7.9g P</span>
+          <span class="macro-badge carb">38.3g C</span>
+          <span class="macro-badge fat">3.4g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(293)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="food-log-item" id="log-294">
+        <div class="food-log-info">
+          <span class="food-log-name">Spinach (raw)</span>
+          <span class="food-log-meta">60g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">14 kcal</span>
+          <span class="macro-badge prot">1.7g P</span>
+          <span class="macro-badge carb">2.2g C</span>
+          <span class="macro-badge fat">0.2g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(294)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="food-log-item" id="log-295">
+        <div class="food-log-info">
+          <span class="food-log-name">Avocado</span>
+          <span class="food-log-meta">70g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">112 kcal</span>
+          <span class="macro-badge prot">1.4g P</span>
+          <span class="macro-badge carb">6.0g C</span>
+          <span class="macro-badge fat">10.3g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(295)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="meal-group-total">
+        
+        
+        Total: 589 kcal
+      </div>
+    </div>
+    
+    
+    
+    
+    
+    
+    
+    <div class="card meal-group">
+      <h3 class="meal-group-title">🍎 Snack</h3>
+      
+      <div class="food-log-item" id="log-296">
+        <div class="food-log-info">
+          <span class="food-log-name">Apple</span>
+          <span class="food-log-meta">180g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">51 kcal</span>
+          <span class="macro-badge prot">0.3g P</span>
+          <span class="macro-badge carb">13.6g C</span>
+          <span class="macro-badge fat">0.2g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(296)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="food-log-item" id="log-297">
+        <div class="food-log-info">
+          <span class="food-log-name">Almonds</span>
+          <span class="food-log-meta">25g</span>
+        </div>
+        <div class="food-log-macros">
+          <span class="macro-badge cal">517 kcal</span>
+          <span class="macro-badge prot">18.9g P</span>
+          <span class="macro-badge carb">19.4g C</span>
+          <span class="macro-badge fat">44.6g F</span>
+        </div>
+        <button class="btn-icon btn-delete" onclick="deleteLog(297)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+      
+      <div class="meal-group-total">
+        
+        
+        Total: 568 kcal
+      </div>
+    </div>
+    
+    
+
+    
+  </div>
+
+  <!-- Nutrition Summary -->
+  <div>
+    <div class="card nutrition-summary">
+      <h3 class="card-title"><i data-lucide="pie-chart"></i> Today's Nutrition</h3>
+      <canvas id="macroChart" height="220"></canvas>
+      <div class="macro-legend">
+        <div><span class="dot" style="background:#ef4444"></span>Protein <strong>92.3g</strong></div>
+        <div><span class="dot" style="background:#f59e0b"></span>Carbs <strong>103.7g</strong></div>
+        <div><span class="dot" style="background:#8b5cf6"></span>Fat <strong>72.7g</strong></div>
+      </div>
+    </div>
+
+    <!-- Essential Amino Acids -->
+    <div class="card amino-card">
+      <h3 class="card-title"><i data-lucide="dna"></i> Essential Amino Acids</h3>
+      <div class="amino-grid">
+        
+        
+        
+        
+        <div class="amino-item" title="Precursor to serotonin &amp; melatonin — mood, sleep, happiness">
+          <div class="amino-header">
+            <span class="amino-name">Tryptophan</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>1.0g / 0.26g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Immune function, collagen &amp; elastin synthesis, gut health">
+          <div class="amino-header">
+            <span class="amino-name">Threonine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>3.71g / 0.96g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Muscle repair, energy regulation, immune response">
+          <div class="amino-header">
+            <span class="amino-name">Isoleucine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>4.28g / 1.28g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Primary muscle protein synthesis trigger, wound healing">
+          <div class="amino-header">
+            <span class="amino-name">Leucine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>7.38g / 2.5g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Collagen production, calcium absorption, immune function">
+          <div class="amino-header">
+            <span class="amino-name">Lysine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>6.48g / 1.92g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Antioxidant (glutathione precursor), liver health, metabolism">
+          <div class="amino-header">
+            <span class="amino-name">Methionine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>2.03g / 0.67g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Neurotransmitter precursor (dopamine, norepinephrine, epinephrine)">
+          <div class="amino-header">
+            <span class="amino-name">Phenylalanine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>4.27g / 1.73g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Muscle growth, energy production, nervous system support">
+          <div class="amino-header">
+            <span class="amino-name">Valine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>4.83g / 1.66g</small></div>
+        </div>
+        
+        
+        
+        
+        <div class="amino-item" title="Immune function, nerve function, antioxidant (carnosine precursor)">
+          <div class="amino-header">
+            <span class="amino-name">Histidine</span>
+            <span class="amino-val text-green">100%</span>
+          </div>
+          <div class="amino-bar">
+            <div class="amino-fill fill-green" style="width:100%"></div>
+          </div>
+          <div class="amino-vals"><small>2.72g / 0.64g</small></div>
+        </div>
+        
+      </div>
+    </div>
+
+    <!-- Vitamins -->
+    <div class="card">
+      <h3 class="card-title"><i data-lucide="zap"></i> Vitamins</h3>
+      <div class="nutrient-grid">
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin A</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:42%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">42%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin B1 (Thiamine)</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:58%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">58%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin B2 (Riboflavin)</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin B3 (Niacin)</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin B5 (Pantothenic Acid)</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:89%"></div>
+          </div>
+          <span class="nutrient-pct text-green">89%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin B6</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin B9 (Folate)</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:79%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">79%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin B12</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:66%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">66%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin C</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:40%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">40%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin D</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-red" style="width:1%"></div>
+          </div>
+          <span class="nutrient-pct text-red">1%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin E</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Vitamin K</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+      </div>
+    </div>
+
+    <!-- Minerals -->
+    <div class="card">
+      <h3 class="card-title"><i data-lucide="gem"></i> Minerals</h3>
+      <div class="nutrient-grid">
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Calcium</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:54%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">54%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Iron</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:57%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">57%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Magnesium</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Phosphorus</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Potassium</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:72%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">72%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Sodium</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-red" style="width:11%"></div>
+          </div>
+          <span class="nutrient-pct text-red">11%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Zinc</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-amber" style="width:76%"></div>
+          </div>
+          <span class="nutrient-pct text-amber">76%</span>
+        </div>
+        
+        
+        
+        
+        <div class="nutrient-item">
+          <span class="nutrient-name">Selenium</span>
+          <div class="nutrient-bar">
+            <div class="nutrient-fill fill-green" style="width:100%"></div>
+          </div>
+          <span class="nutrient-pct text-green">100%</span>
+        </div>
+        
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- Mobile bottom nav -->
+<nav class="mobile-nav">
+  <a href="index.html" class="mobile-nav-item ">
+    <i data-lucide="layout-dashboard"></i><span>Home</span>
+  </a>
+  <a href="log.html" class="mobile-nav-item active">
+    <i data-lucide="utensils"></i><span>Log</span>
+  </a>
+  <a href="chat.html" class="mobile-nav-item ">
+    <i data-lucide="bot"></i><span>AI</span>
+  </a>
+  <a href="progress.html" class="mobile-nav-item ">
+    <i data-lucide="trending-up"></i><span>Progress</span>
+  </a>
+  <a href="planner.html" class="mobile-nav-item ">
+    <i data-lucide="calendar-days"></i><span>Plan</span>
+  </a>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+lucide.createIcons();
+
+// Nav toggle
+document.getElementById('navToggle')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('navOverlay').classList.toggle('visible');
+});
+document.getElementById('navOverlay')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('navOverlay').classList.remove('visible');
+});
+
+// Toast
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast-${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Dark/Light mode
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  const dark = document.getElementById('themeIconDark');
+  const light = document.getElementById('themeIconLight');
+  const label = document.getElementById('themeLabel');
+  if (theme === 'light') {
+    dark.style.display = 'none';
+    light.style.display = 'inline';
+    label.textContent = 'Light Mode';
+  } else {
+    dark.style.display = 'inline';
+    light.style.display = 'none';
+    label.textContent = 'Dark Mode';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// Apply saved theme on load
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  applyTheme(saved);
+})();
+
+// PWA service worker
+if ('serviceWorker' in navigator) {
+  Promise.resolve().catch(() => {});
+}
+</script>
+
+<script>
+let selectedFood = null;
+let calculatedDish = null;
+
+// ── Unit conversion to grams ──────────────────────────────────────────────
+const UNIT_TO_G = { g:1, kg:1000, ml:1, l:1000, cup:240, tbsp:15, tsp:5, oz:28.35, lb:453.6 };
+
+function toGrams(qty, unit, servingSizeG) {
+  if (unit === 'pcs' || unit === 'piece') return qty * (servingSizeG || 100);
+  if (unit === 'serving') return qty * (servingSizeG || 100);
+  return qty * (UNIT_TO_G[unit] || 1);
+}
+
+function onUnitChange() {
+  if (!selectedFood) return;
+  updatePreviewForUnit();
+}
+
+function updatePreviewForUnit() {
+  if (!selectedFood) return;
+  const qty = parseFloat(document.getElementById('quantity').value) || 1;
+  const unit = document.getElementById('qtyUnitSelect').value;
+  const servingSizeG = selectedFood.serving_size || 100;
+  const grams = toGrams(qty, unit, servingSizeG);
+  const ratio = grams / 100;
+  const n = selectedFood.nutrition || {};
+  const cal = Math.round((n.calories || 0) * ratio);
+  const prot = ((n.protein || 0) * ratio).toFixed(1);
+  document.getElementById('previewConversion').textContent =
+    unit !== 'g' ? `≈ ${Math.round(grams)}g · ${cal} kcal · ${prot}g protein` : '';
+}
+
+// ── Log mode switch ───────────────────────────────────────────────────────
+function switchLogMode(mode, btn) {
+  document.querySelectorAll('.log-mode-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('mode-search').style.display = mode === 'search' ? 'block' : 'none';
+  document.getElementById('mode-dish').style.display = mode === 'dish' ? 'block' : 'none';
+  if (mode === 'dish' && document.querySelectorAll('.dish-ing-row').length === 0) {
+    addDishIngredientRow(); addDishIngredientRow(); addDishIngredientRow();
+  }
+  lucide.createIcons();
+}
+
+// ── Search ────────────────────────────────────────────────────────────────
+const searchInput = document.getElementById('foodSearch');
+const dropdown = document.getElementById('searchDropdown');
+const addBtn = document.getElementById('addFoodBtn');
+
+let searchTimer = null;
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const q = searchInput.value.trim();
+  if (q.length < 2) { dropdown.innerHTML=''; dropdown.classList.remove('open'); return; }
+  searchTimer = setTimeout(() => searchFood(q), 300);
+});
+
+// Detect if text contains non-ASCII (likely non-English)
+function isNonEnglish(text) {
+  return /[^\x00-\x7F]/.test(text) || /[ऀ-ॿ஀-௿ఀ-౿ಀ-೿ഀ-ൿ؀-ۿ一-鿿぀-ヿ가-힯]/.test(text);
+}
+
+let translationCache = {};
+
+async function translateAndSearch(q) {
+  // Check cache first
+  if (translationCache[q]) {
+    return translationCache[q];
+  }
+  try {
+    const r = await fetch('/api/translate', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({text: q})
+    });
+    const d = await r.json();
+    const result = {
+      english: d.english_name || q,
+      original: q,
+      language: d.detected_language || '',
+      confidence: d.confidence || 'low'
+    };
+    translationCache[q] = result;
+    return result;
+  } catch(e) {
+    return {english: q, original: q, language: '', confidence: 'low'};
+  }
+}
+
+async function searchFood(q) {
+  let searchQuery = q;
+  let translationInfo = null;
+
+  // Auto-translate if non-English characters detected
+  if (isNonEnglish(q)) {
+    dropdown.innerHTML = '<div class="dd-empty" style="color:var(--accent-teal)">🌐 Translating...</div>';
+    dropdown.classList.add('open');
+    translationInfo = await translateAndSearch(q);
+    searchQuery = translationInfo.english;
+    if (!searchQuery || searchQuery === q) {
+      dropdown.innerHTML = '<div class="dd-empty">Could not translate. Try English name.</div>';
+      return;
+    }
+  }
+
+  try {
+    const r = await fetch(`/api/food/search?q=${encodeURIComponent(searchQuery)}`);
+    const foods = await r.json();
+    if (!foods.length) {
+      dropdown.innerHTML = `<div class="dd-empty">
+        ${translationInfo ? `"${esc(q)}" → "${esc(searchQuery)}" — n` : 'N'}o results found
+      </div>`;
+      dropdown.classList.add('open');
+      return;
+    }
+    const translationBadge = translationInfo
+      ? `<div class="dd-translation-badge">🌐 "${esc(translationInfo.original)}" → "${esc(translationInfo.english)}" (${esc(translationInfo.language)})</div>`
+      : '';
+    // Keep results in memory and select by index, so food names from
+    // USDA / Open Food Facts never end up inside inline JS.
+    window._searchResults = foods;
+    dropdown.innerHTML = translationBadge + foods.map((f, i) => `
+      <div class="dd-item" onclick="selectSearchResult(${i})">
+        <div class="dd-name">${esc(f.name)}</div>
+        <div class="dd-macros">
+          <span>${esc(f.calories)} kcal</span>
+          <span>${esc(f.protein)}g P</span>
+          <span>${esc(f.carbs)}g C</span>
+          <span>${esc(f.fat)}g F</span>
+          ${f.source==='usda'?'<span class="badge-usda">USDA</span>':''}
+        </div>
+      </div>`).join('');
+    dropdown.classList.add('open');
+  } catch(e) {
+    dropdown.innerHTML = `<div class="dd-empty" style="color:var(--accent-amber)">
+      ⚠️ Search unavailable — check your connection.<br>
+      <small style="color:var(--text-muted)">Try common foods: chicken, rice, egg…</small>
+    </div>`;
+    dropdown.classList.add('open');
+  }
+}
+
+function selectSearchResult(i) {
+  const f = (window._searchResults || [])[i];
+  if (f) selectFood(f.key, f.name, f.serving_size, f.serving_unit);
+}
+
+async function selectFood(key, name, servingSize, servingUnit) {
+  dropdown.classList.remove('open');
+  searchInput.value = name;
+  // Default to serving size in grams
+  document.getElementById('quantity').value = servingSize;
+  document.getElementById('qtyUnitSelect').value = 'g';
+
+  try {
+    const r = await fetch(`/api/food/detail?key=${encodeURIComponent(key)}`);
+    const data = await r.json();
+    selectedFood = { key, name, serving_size: servingSize, serving_unit: servingUnit, ...data };
+    const n = data.nutrition || {};
+    const perServing = servingSize !== 100 ? ` (per ${servingSize}${servingUnit})` : ' (per 100g)';
+    document.getElementById('previewName').textContent = name;
+    document.getElementById('previewMacros').innerHTML = `
+      <span>🔥 ${n.calories||0} kcal</span>
+      <span>💪 ${n.protein||0}g P</span>
+      <span>🌾 ${n.carbs||0}g C</span>
+      <span>🥑 ${n.fat||0}g F</span>
+      <span>Ω ${n.omega3||0}g ω-3</span>
+      <span class="text-muted">${perServing}</span>`;
+    document.getElementById('foodPreview').style.display = 'block';
+    document.getElementById('previewConversion').textContent = '';
+    addBtn.disabled = false;
+  } catch(e) { showToast('Could not load food details','error'); }
+}
+
+async function addFood() {
+  if (!selectedFood) return;
+  const qty = parseFloat(document.getElementById('quantity').value) || 1;
+  const unit = document.getElementById('qtyUnitSelect').value;
+  const mealType = document.getElementById('mealType').value;
+  const grams = toGrams(qty, unit, selectedFood.serving_size || 100);
+  const ratio = grams / 100;
+  const n = selectedFood.nutrition || {};
+  const scaled = {};
+  for (const k of ['calories','protein','carbs','sugar','fiber','fat','saturated_fat','monounsaturated_fat','polyunsaturated_fat','omega3','omega6']) {
+    scaled[k] = +((n[k]||0) * ratio).toFixed(2);
+  }
+  scaled.vitamins = {};
+  for (const k in (n.vitamins||{})) scaled.vitamins[k] = +((n.vitamins[k]||0) * ratio).toFixed(3);
+  scaled.minerals = {};
+  for (const k in (n.minerals||{})) scaled.minerals[k] = +((n.minerals[k]||0) * ratio).toFixed(2);
+  scaled.amino_acids = {};
+  for (const k in (n.amino_acids||{})) scaled.amino_acids[k] = +((n.amino_acids[k]||0) * ratio).toFixed(3);
+
+  try {
+    const r = await fetch('/api/food/log', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        food_name: selectedFood.name,
+        food_key: selectedFood.key,
+        quantity_g: Math.round(grams * 10) / 10,
+        meal_type: mealType,
+        nutrition: scaled
+      })
+    });
+    if ((await r.json()).success) {
+      showToast(`${selectedFood.name} added!`);
+      setTimeout(() => location.reload(), 800);
+    }
+  } catch(e) { showToast('Failed to add food','error'); }
+}
+
+async function deleteLog(id) {
+  if (!confirm('Remove this entry?')) return;
+  try {
+    const r = await fetch(`/api/food/log/${id}`, {method:'DELETE'});
+    if ((await r.json()).success) {
+      document.getElementById(`log-${id}`)?.remove();
+      showToast('Removed');
+      setTimeout(() => location.reload(), 600);
+    }
+  } catch(e) { showToast('Failed to remove','error'); }
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-field')) dropdown.classList.remove('open');
+});
+
+// also update preview on quantity change
+document.getElementById('quantity').addEventListener('input', () => {
+  if (selectedFood) updatePreviewForUnit();
+});
+
+// ── Custom Dish Builder ───────────────────────────────────────────────────
+let dishRowCount = 0;
+
+function addDishIngredientRow(name = '') {
+  dishRowCount++;
+  const id = dishRowCount;
+  const row = document.createElement('div');
+  row.className = 'dish-ing-row';
+  row.id = `dish-row-${id}`;
+  row.innerHTML = `
+    <input type="text" class="input dish-ing-name" placeholder="Ingredient name" value="${name}"
+      oninput="dishIngSearch(this, ${id})"/>
+    <div class="dish-ing-search-wrap" id="dish-ing-dd-${id}"></div>
+    <input type="number" class="input dish-ing-qty" placeholder="Amount" min="0.1" step="0.5" value=""/>
+    <select class="input dish-ing-unit">
+      <option value="g">g</option>
+      <option value="kg">kg</option>
+      <option value="ml">ml</option>
+      <option value="l">L</option>
+      <option value="cup">cup</option>
+      <option value="tbsp">tbsp</option>
+      <option value="tsp">tsp</option>
+      <option value="oz">oz</option>
+      <option value="pcs" selected>pcs</option>
+      <option value="serving">serving</option>
+    </select>
+    <button class="btn-icon btn-delete" onclick="removeDishRow(${id})"><i data-lucide="trash-2"></i></button>`;
+  document.getElementById('dishIngredients').appendChild(row);
+  lucide.createIcons();
+}
+
+function removeDishRow(id) {
+  const el = document.getElementById(`dish-row-${id}`);
+  if (el) el.remove();
+}
+
+function quickAddDishIng(name) {
+  addDishIngredientRow(name);
+}
+
+let dishSearchTimers = {};
+async function dishIngSearch(input, id) {
+  clearTimeout(dishSearchTimers[id]);
+  const q = input.value.trim();
+  const dd = document.getElementById(`dish-ing-dd-${id}`);
+  if (q.length < 2) { dd.innerHTML = ''; dd.classList.remove('open'); return; }
+  dishSearchTimers[id] = setTimeout(async () => {
+    try {
+      const r = await fetch(`/api/food/search?q=${encodeURIComponent(q)}`);
+      const foods = await r.json();
+      if (!foods.length) { dd.innerHTML = ''; return; }
+      window._dishResults = window._dishResults || {};
+      window._dishResults[id] = foods.slice(0, 5);
+      dd.innerHTML = foods.slice(0, 5).map((f, i) =>
+        `<div class="dd-item" onclick="selectDishIng(${id}, window._dishResults[${id}][${i}].name)">
+          <div class="dd-name">${esc(f.name)}</div>
+          <div class="dd-macros"><span>${esc(f.calories)} kcal/100g</span><span>${esc(f.protein)}g P</span></div>
+        </div>`).join('');
+      dd.classList.add('open');
+    } catch(e) {}
+  }, 300);
+}
+
+function selectDishIng(id, name) {
+  const row = document.getElementById(`dish-row-${id}`);
+  row.querySelector('.dish-ing-name').value = name;
+  const dd = document.getElementById(`dish-ing-dd-${id}`);
+  dd.innerHTML = ''; dd.classList.remove('open');
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.dish-ing-search-wrap') && !e.target.closest('.dish-ing-name')) {
+    document.querySelectorAll('.dish-ing-search-wrap').forEach(d => { d.innerHTML = ''; d.classList.remove('open'); });
+  }
+});
+
+async function calculateDishNutrition() {
+  const dishName = document.getElementById('dishName').value.trim() || 'Custom Dish';
+  const servings = parseFloat(document.getElementById('dishServings').value) || 1;
+  const cookingMethod = document.getElementById('dishCookingMethod').value.trim();
+
+  const rows = document.querySelectorAll('.dish-ing-row');
+  const ingredients = [];
+  rows.forEach(row => {
+    const name = row.querySelector('.dish-ing-name').value.trim();
+    const qty = parseFloat(row.querySelector('.dish-ing-qty').value);
+    const unit = row.querySelector('.dish-ing-unit').value;
+    if (name && qty > 0) ingredients.push({ name, quantity: qty, unit });
+  });
+
+  if (ingredients.length === 0) { showToast('Add at least one ingredient with a quantity', 'error'); return; }
+
+  const btn = document.getElementById('calcDishBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Calculating...';
+  lucide.createIcons();
+
+  try {
+    const r = await fetch('/api/dish/calculate', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ dish_name: dishName, ingredients, cooking_method: cookingMethod, servings })
+    });
+    const data = await r.json();
+    if (data.error) { showToast(data.error, 'error'); return; }
+    calculatedDish = { dishName, servings, mealType: document.getElementById('dishMealType').value, data };
+    renderDishResult(data, dishName, servings);
+  } catch(e) {
+    showToast('Calculation failed. Check your API key.', 'error');
+  }
+  btn.disabled = false;
+  btn.innerHTML = '<i data-lucide="calculator"></i> Calculate Nutrition';
+  lucide.createIcons();
+}
+
+function renderDishResult(data, dishName, servings) {
+  const ps = data.per_serving || {};
+  document.getElementById('dishResultTitle').textContent =
+    `${dishName} — per serving (${servings} serving${servings > 1 ? 's' : ''})`;
+
+  document.getElementById('dishMacroGrid').innerHTML = `
+    <div class="dish-macro-card"><div class="dish-macro-val">${Math.round(ps.calories||0)}</div><div class="dish-macro-lbl">kcal</div></div>
+    <div class="dish-macro-card"><div class="dish-macro-val">${(ps.protein||0).toFixed(1)}g</div><div class="dish-macro-lbl">Protein</div></div>
+    <div class="dish-macro-card"><div class="dish-macro-val">${(ps.carbs||0).toFixed(1)}g</div><div class="dish-macro-lbl">Carbs</div></div>
+    <div class="dish-macro-card"><div class="dish-macro-val">${(ps.fat||0).toFixed(1)}g</div><div class="dish-macro-lbl">Fat</div></div>
+    <div class="dish-macro-card"><div class="dish-macro-val">${(ps.fiber||0).toFixed(1)}g</div><div class="dish-macro-lbl">Fiber</div></div>
+    <div class="dish-macro-card"><div class="dish-macro-val">${Math.round(ps.sodium||0)}mg</div><div class="dish-macro-lbl">Sodium</div></div>`;
+
+  const breakdown = data.ingredient_breakdown || [];
+  if (breakdown.length) {
+    document.getElementById('dishIngBreakdown').innerHTML = `
+      <div class="dish-breakdown-title">Ingredient Breakdown</div>
+      <div class="dish-breakdown-list">
+        ${breakdown.map(ing => `
+          <div class="dish-breakdown-row">
+            <span class="dish-breakdown-name">${esc(ing.name)}</span>
+            <span class="dish-breakdown-weight">${esc(ing.quantity_g)}g</span>
+            <span class="dish-breakdown-cal">${Math.round(ing.calories||0)} kcal</span>
+            <span class="dish-breakdown-prot">${(ing.protein||0).toFixed(1)}g P</span>
+          </div>`).join('')}
+      </div>`;
+  }
+
+  const notes = [data.health_notes, data.cooking_impact, ...(data.improvement_tips||[])].filter(Boolean);
+  document.getElementById('dishHealthNotes').innerHTML = notes.length
+    ? `<div class="dish-notes">${notes.map(n => `<div class="dish-note">💡 ${esc(n)}</div>`).join('')}</div>`
+    : '';
+
+  document.getElementById('dishNutritionResult').style.display = 'block';
+}
+
+async function logCustomDish() {
+  if (!calculatedDish) return;
+  const { dishName, mealType, data } = calculatedDish;
+  const ps = data.per_serving || {};
+  const nutrition = {
+    calories: ps.calories || 0,
+    protein: ps.protein || 0,
+    carbs: ps.carbs || 0,
+    fat: ps.fat || 0,
+    fiber: ps.fiber || 0,
+    sugar: ps.sugar || 0,
+    saturated_fat: ps.saturated_fat || 0,
+    omega3: ps.omega3 || 0, omega6: 0,
+    vitamins: data.vitamins || {},
+    minerals: data.minerals || {},
+    amino_acids: data.amino_acids || {}
+  };
+  try {
+    const r = await fetch('/api/food/log', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        food_name: dishName,
+        food_key: 'custom_dish',
+        quantity_g: data.total_weight_g || 300,
+        meal_type: mealType,
+        nutrition
+      })
+    });
+    if ((await r.json()).success) {
+      showToast(`${dishName} logged!`);
+      setTimeout(() => location.reload(), 800);
+    }
+  } catch(e) { showToast('Failed to log dish', 'error'); }
+}
+
+// Barcode Scanner
+function openBarcodeModal() {
+  document.getElementById('barcodeModal').style.display = 'flex';
+  document.getElementById('barcodeInput').focus();
+  lucide.createIcons();
+}
+function closeBarcodeModal() {
+  document.getElementById('barcodeModal').style.display = 'none';
+  document.getElementById('barcodeResult').innerHTML = '';
+  document.getElementById('barcodeInput').value = '';
+}
+
+async function lookupBarcode() {
+  const code = document.getElementById('barcodeInput').value.trim();
+  if (!code) { showToast('Enter a barcode number', 'error'); return; }
+  const result = document.getElementById('barcodeResult');
+  result.innerHTML = '<p class="text-muted">Looking up barcode...</p>';
+  try {
+    const r = await fetch(`/api/food/barcode/${encodeURIComponent(code)}`);
+    const d = await r.json();
+    if (d.found) {
+      const n = d.nutrition || {};
+      const num = v => Number(v) || 0;
+      window._barcodeFood = d;
+      result.innerHTML = `
+        <div class="barcode-result">
+          <div class="barcode-food-name">${esc(d.name)}${d.brand ? ` <span class="text-muted">(${esc(d.brand)})</span>` : ''}</div>
+          <div class="preview-macros">
+            <span>🔥 ${Math.round(num(n.calories))} kcal</span>
+            <span>💪 ${num(n.protein).toFixed(1)}g P</span>
+            <span>🌾 ${num(n.carbs).toFixed(1)}g C</span>
+            <span>🥑 ${num(n.fat).toFixed(1)}g F</span>
+          </div>
+          <p class="text-muted" style="font-size:0.8rem;margin-top:0.5rem">Per 100g</p>
+          <button class="btn btn-primary" style="margin-top:0.75rem;width:100%" onclick="useBarcodeFood(window._barcodeFood)">
+            Use This Food
+          </button>
+        </div>`;
+    } else {
+      result.innerHTML = '<p class="text-muted">Product not found. Try searching by name instead.</p>';
+    }
+  } catch(e) {
+    result.innerHTML = '<p style="color:var(--accent-red)">Error looking up barcode. Please try again.</p>';
+  }
+}
+
+function useBarcodeFood(foodData) {
+  selectedFood = {
+    name: foodData.name,
+    key: `barcode_${foodData.name}`,
+    serving_size: 100,
+    serving_unit: 'g',
+    nutrition: foodData.nutrition
+  };
+  document.getElementById('foodSearch').value = foodData.name;
+  document.getElementById('quantity').value = 100;
+  document.getElementById('qtyUnitSelect').value = 'g';
+  document.getElementById('addFoodBtn').disabled = false;
+  document.getElementById('previewName').textContent = foodData.name;
+  const n = foodData.nutrition;
+  document.getElementById('previewMacros').innerHTML = `
+    <span>🔥 ${Math.round(n.calories||0)} kcal</span>
+    <span>💪 ${(n.protein||0).toFixed(1)}g protein</span>
+    <span>🌾 ${(n.carbs||0).toFixed(1)}g carbs</span>
+    <span>🥑 ${(n.fat||0).toFixed(1)}g fat</span>`;
+  document.getElementById('foodPreview').style.display = 'block';
+  closeBarcodeModal();
+  showToast('Food loaded from barcode!');
+}
+
+// Image Analysis
+function closeImageModal() {
+  document.getElementById('imageModal').style.display = 'none';
+}
+
+async function analyzeImage(input) {
+  if (!input.files || !input.files[0]) return;
+  const file = input.files[0];
+  document.getElementById('imageModal').style.display = 'flex';
+  document.getElementById('imageModalBody').innerHTML = `
+    <div style="text-align:center;padding:2rem;color:var(--text-muted)">
+      <div style="font-size:3rem;margin-bottom:0.5rem">🔍</div>
+      <p>Analyzing your meal with Claude Vision...</p>
+      <p style="font-size:0.85rem;margin-top:0.5rem">This takes a few seconds</p>
+    </div>`;
+  lucide.createIcons();
+
+  const formData = new FormData();
+  formData.append('image', file);
+  try {
+    const r = await fetch('/api/meal/image', {method:'POST', body: formData});
+    const d = await r.json();
+    if (d.error) {
+      document.getElementById('imageModalBody').innerHTML = `<p style="color:var(--accent-red);padding:1rem">${esc(d.error)}</p>`;
+      return;
+    }
+    const en = d.estimated_nutrition || {};
+    window._imageFood = d;
+    document.getElementById('imageModalBody').innerHTML = `
+      <div style="padding:0.5rem">
+        <h4 style="margin-bottom:0.5rem">${esc(d.meal_name || 'Meal')}</h4>
+        <p class="text-muted" style="margin-bottom:1rem">${esc(d.description || '')}</p>
+        ${d.identified_foods?.length ? `<p style="font-size:0.85rem;margin-bottom:0.5rem"><strong>Identified:</strong> ${esc(d.identified_foods.join(', '))}</p>` : ''}
+        <p style="font-size:0.85rem;margin-bottom:0.5rem"><strong>Serving:</strong> ${esc(d.serving_estimate || '1 serving')}</p>
+        <div class="preview-macros" style="margin-bottom:1rem">
+          <span>🔥 ~${Math.round(en.calories||0)} kcal</span>
+          <span>💪 ~${Math.round(en.protein||0)}g P</span>
+          <span>🌾 ~${Math.round(en.carbs||0)}g C</span>
+          <span>🥑 ~${Math.round(en.fat||0)}g F</span>
+        </div>
+        ${d.health_notes ? `<p style="font-size:0.85rem;color:var(--accent-green);margin-bottom:0.5rem">${esc(d.health_notes)}</p>` : ''}
+        ${d.suggestions ? `<p style="font-size:0.85rem;color:var(--accent-amber)">${esc(d.suggestions)}</p>` : ''}
+        <button class="btn btn-primary" style="width:100%;margin-top:1rem"
+          onclick="useImageFood(window._imageFood)">
+          Log This Meal
+        </button>
+      </div>`;
+  } catch(e) {
+    document.getElementById('imageModalBody').innerHTML = `<p style="color:var(--accent-red);padding:1rem">Failed to analyze image. Please check your API key.</p>`;
+  }
+  input.value = '';
+}
+
+function useImageFood(data) {
+  const en = data.estimated_nutrition || {};
+  selectedFood = {
+    name: data.meal_name || 'Meal from photo',
+    key: 'image_analysis',
+    serving_size: 100,
+    serving_unit: 'g',
+    nutrition: {
+      calories: en.calories || 0, protein: en.protein || 0,
+      carbs: en.carbs || 0, fat: en.fat || 0, fiber: en.fiber || 0,
+      sugar: 0, vitamins: {}, minerals: {}, amino_acids: {}
+    }
+  };
+  document.getElementById('foodSearch').value = data.meal_name || 'Meal from photo';
+  document.getElementById('addFoodBtn').disabled = false;
+  document.getElementById('previewName').textContent = data.meal_name || 'Meal from photo';
+  document.getElementById('previewMacros').innerHTML = `
+    <span>🔥 ~${Math.round(en.calories||0)} kcal</span>
+    <span>💪 ~${Math.round(en.protein||0)}g P</span>
+    <span>🌾 ~${Math.round(en.carbs||0)}g C</span>
+    <span>🥑 ~${Math.round(en.fat||0)}g F</span>`;
+  document.getElementById('foodPreview').style.display = 'block';
+  closeImageModal();
+  showToast('Meal loaded from photo!');
+}
+
+// Macro chart
+const ctx = document.getElementById('macroChart').getContext('2d');
+new Chart(ctx, {
+  type: 'doughnut',
+  data: {
+    labels: ['Protein', 'Carbs', 'Fat'],
+    datasets: [{
+      data: [92.3, 103.7, 72.7],
+      backgroundColor: ['#ef4444','#f59e0b','#8b5cf6'],
+      borderColor: 'transparent', borderWidth: 3, hoverOffset: 8
+    }]
+  },
+  options: {
+    cutout: '72%', plugins: { legend: { display: false },
+      tooltip: { callbacks: { label: c => `${c.label}: ${c.raw}g` } }
+    }
+  }
+});
+
+lucide.createIcons();
+</script>
+
+<div id="demo-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;max-width:92vw;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(45,212,191,.5);border-radius:999px;padding:8px 16px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)">Demo with sample data. AI answers are pre-written, and changes reset when you reload. <a href="https://github.com/Benarji-kasimkota/chef_builder" style="color:#5eead4">Source code</a> <button onclick="this.parentNode.remove()" aria-label="Hide" style="background:none;border:0;color:#94a3b8;cursor:pointer;margin-left:6px">✕</button></div>
+</body>
+</html>

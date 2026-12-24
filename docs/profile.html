@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<script src="demo-data.js"></script><script src="demo-api.js"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<title>Profile — Chef Builder</title>
+<!-- PWA -->
+<link rel="manifest" href="static/manifest.json"/>
+<meta name="theme-color" content="#0f1117"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<link rel="apple-touch-icon" href="static/icon-192.png"/>
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<!-- Third-party scripts: pinned versions + Subresource Integrity -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script>
+// Escape text before putting it into innerHTML (food names from USDA /
+// Open Food Facts and AI output are third-party data).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Markdown from the AI, sanitized so it can't inject scripts or handlers.
+function renderMarkdown(md) {
+  const html = window.marked ? marked.parse(String(md ?? ''), { breaks: true, gfm: true }) : esc(md);
+  return window.DOMPurify ? DOMPurify.sanitize(html) : esc(md);
+}
+// Readable chart text on the dark theme
+if (window.Chart) {
+  Chart.defaults.color = '#9fb0c3';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family = "'Inter', sans-serif";
+}
+</script>
+<link rel="stylesheet" href="static/css/style.css"/>
+
+</head>
+<body>
+<!-- Ambient background -->
+<div class="ambient-bg">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">🍃</div>
+    <span class="brand-text">Chef<span class="accent">Builder</span></span>
+  </div>
+  <div class="sidebar-nav">
+    <a href="index.html" class="nav-item ">
+      <i data-lucide="layout-dashboard"></i><span>Dashboard</span>
+    </a>
+    <a href="log.html" class="nav-item ">
+      <i data-lucide="utensils"></i><span>Food Log</span>
+    </a>
+    <a href="chat.html" class="nav-item ">
+      <i data-lucide="bot"></i><span>AI Coach</span>
+    </a>
+    <a href="recipes.html" class="nav-item ">
+      <i data-lucide="chef-hat"></i><span>Recipes</span>
+    </a>
+    <a href="planner.html" class="nav-item ">
+      <i data-lucide="calendar-days"></i><span>Meal Planner</span>
+    </a>
+    <a href="grocery.html" class="nav-item ">
+      <i data-lucide="shopping-cart"></i><span>Grocery List</span>
+    </a>
+    <a href="mindfulness.html" class="nav-item ">
+      <i data-lucide="brain"></i><span>Mindfulness</span>
+    </a>
+    <a href="progress.html" class="nav-item ">
+      <i data-lucide="trending-up"></i><span>Progress</span>
+    </a>
+    <div class="nav-divider"></div>
+    <a href="profile.html" class="nav-item active">
+      <i data-lucide="user-circle"></i><span>Profile</span>
+    </a>
+  </div>
+  <div class="sidebar-footer">
+    <!-- Dark mode toggle -->
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+      <i data-lucide="moon" id="themeIconDark"></i>
+      <i data-lucide="sun" id="themeIconLight" style="display:none"></i>
+      <span id="themeLabel">Dark Mode</span>
+    </button>
+    <div class="ai-badge">
+      <i data-lucide="sparkles"></i>
+      <span>Powered by Gemini AI</span>
+    </div>
+  </div>
+</nav>
+
+<!-- Mobile nav toggle -->
+<button class="nav-toggle" id="navToggle" aria-label="Toggle menu">
+  <i data-lucide="menu"></i>
+</button>
+<div class="nav-overlay" id="navOverlay"></div>
+
+<!-- Main content -->
+<main class="main-content" id="main">
+  
+<div class="page-header">
+  <div>
+    <p class="page-subtitle">Your wellness profile</p>
+    <h1 class="page-title">My <span class="accent">Profile</span></h1>
+  </div>
+  <button class="btn btn-primary" onclick="saveProfile()">
+    <i data-lucide="save"></i> Save Profile
+  </button>
+</div>
+
+<div class="two-col-grid">
+  <div class="card">
+    <h3 class="card-title"><i data-lucide="user"></i> Personal Info</h3>
+    <div class="profile-form">
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" id="pName" class="input" value="Demo User" placeholder="Your name"/>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Age</label>
+          <input type="number" id="pAge" class="input" value="29" min="10" max="120"/>
+        </div>
+        <div class="form-group">
+          <label>Gender</label>
+          <select id="pGender" class="input select-input">
+            <option value="male" >Male</option>
+            <option value="female" selected>Female</option>
+            <option value="other" >Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Weight (kg)</label>
+          <input type="number" id="pWeight" class="input" value="64.0" step="0.5" min="20" max="300"/>
+        </div>
+        <div class="form-group">
+          <label>Height (cm)</label>
+          <input type="number" id="pHeight" class="input" value="168.0" step="0.5" min="100" max="250"/>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title"><i data-lucide="target"></i> Goals & Lifestyle</h3>
+    <div class="profile-form">
+      <div class="form-group">
+        <label>Activity Level</label>
+        <select id="pActivity" class="input select-input">
+          <option value="sedentary" >🛋️ Sedentary (desk job, no exercise)</option>
+          <option value="light" >🚶 Light (exercise 1-3x/week)</option>
+          <option value="moderate" selected>🚴 Moderate (exercise 3-5x/week)</option>
+          <option value="active" >🏃 Active (hard exercise 6-7x/week)</option>
+          <option value="very_active" >⚡ Very Active (athlete/physical job)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Goal</label>
+        <div class="goal-picker">
+          <label class="goal-option">
+            <input type="radio" name="goal" value="lose" />
+            <span class="goal-btn"><span class="goal-icon">⬇️</span><span class="goal-label">Lose Weight</span></span>
+          </label>
+          <label class="goal-option">
+            <input type="radio" name="goal" value="maintain" checked/>
+            <span class="goal-btn"><span class="goal-icon">⚖️</span><span class="goal-label">Maintain</span></span>
+          </label>
+          <label class="goal-option">
+            <input type="radio" name="goal" value="gain" />
+            <span class="goal-btn"><span class="goal-icon">⬆️</span><span class="goal-label">Gain Muscle</span></span>
+          </label>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Dietary Preference</label>
+        <select id="pDiet" class="input select-input">
+          <option value="omnivore" selected>🍖 Omnivore</option>
+          <option value="vegetarian" >🌿 Vegetarian</option>
+          <option value="vegan" >🌱 Vegan</option>
+          <option value="pescatarian" >🐟 Pescatarian</option>
+          <option value="keto" >🥑 Keto</option>
+          <option value="paleo" >🦕 Paleo</option>
+          <option value="mediterranean" >🫒 Mediterranean</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Allergies / Intolerances</label>
+        <input type="text" id="pAllergies" class="input" value="" placeholder="e.g. gluten, nuts, dairy..."/>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Water + Custom Targets -->
+<div class="two-col-grid">
+  <div class="card">
+    <h3 class="card-title"><i data-lucide="droplets"></i> Hydration Goal</h3>
+    <div class="profile-form">
+      <div class="form-group">
+        <label>Daily Water Goal (ml)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="water-btn" onclick="setWaterGoal(1500,this)">💧 1.5L</button>
+          <button class="water-btn" onclick="setWaterGoal(2000,this)">💧 2L</button>
+          <button class="water-btn" onclick="setWaterGoal(2500,this)">💧 2.5L</button>
+          <button class="water-btn" onclick="setWaterGoal(3000,this)">💧 3L</button>
+          <button class="water-btn" onclick="setWaterGoal(4000,this)">💧 4L</button>
+        </div>
+        <input type="number" id="pWaterGoal" class="input" value="2500" min="500" max="6000" step="100" placeholder="e.g. 2500"/>
+        <small style="color:var(--text-muted);font-size:11px">Current: <strong>2.5L/day</strong></small>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title"><i data-lucide="sliders"></i> Custom Macro Targets</h3>
+    <p class="text-muted" style="font-size:12px;margin-bottom:12px">Leave 0 to use auto-calculated targets from your profile.</p>
+    <div class="profile-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Calories (kcal)</label>
+          <input type="number" id="pCalTarget" class="input" value="0" min="0" max="10000" placeholder="0 = auto"/>
+        </div>
+        <div class="form-group">
+          <label>Protein (g)</label>
+          <input type="number" id="pProtTarget" class="input" value="0" min="0" max="500" placeholder="0 = auto"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Carbs (g)</label>
+          <input type="number" id="pCarbTarget" class="input" value="0" min="0" max="1000" placeholder="0 = auto"/>
+        </div>
+        <div class="form-group">
+          <label>Fat (g)</label>
+          <input type="number" id="pFatTarget" class="input" value="0" min="0" max="500" placeholder="0 = auto"/>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- BMR/TDEE Card -->
+<div class="card bmr-card" id="bmrCard">
+  <h3 class="card-title"><i data-lucide="flame"></i> Your Energy Needs</h3>
+  <div class="bmr-grid" id="bmrGrid">
+    <div class="bmr-item"><span class="bmr-val" id="bmrVal">–</span><span>BMR (kcal/day)</span></div>
+    <div class="bmr-item"><span class="bmr-val" id="tdeeVal">–</span><span>TDEE (kcal/day)</span></div>
+    <div class="bmr-item"><span class="bmr-val" id="targetVal">–</span><span>Your Target</span></div>
+    <div class="bmr-item"><span class="bmr-val" id="proteinVal">–</span><span>Protein Target (g)</span></div>
+  </div>
+</div>
+
+</main>
+
+<!-- Mobile bottom nav -->
+<nav class="mobile-nav">
+  <a href="index.html" class="mobile-nav-item ">
+    <i data-lucide="layout-dashboard"></i><span>Home</span>
+  </a>
+  <a href="log.html" class="mobile-nav-item ">
+    <i data-lucide="utensils"></i><span>Log</span>
+  </a>
+  <a href="chat.html" class="mobile-nav-item ">
+    <i data-lucide="bot"></i><span>AI</span>
+  </a>
+  <a href="progress.html" class="mobile-nav-item ">
+    <i data-lucide="trending-up"></i><span>Progress</span>
+  </a>
+  <a href="planner.html" class="mobile-nav-item ">
+    <i data-lucide="calendar-days"></i><span>Plan</span>
+  </a>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+lucide.createIcons();
+
+// Nav toggle
+document.getElementById('navToggle')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('navOverlay').classList.toggle('visible');
+});
+document.getElementById('navOverlay')?.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('navOverlay').classList.remove('visible');
+});
+
+// Toast
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast-${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Dark/Light mode
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  const dark = document.getElementById('themeIconDark');
+  const light = document.getElementById('themeIconLight');
+  const label = document.getElementById('themeLabel');
+  if (theme === 'light') {
+    dark.style.display = 'none';
+    light.style.display = 'inline';
+    label.textContent = 'Light Mode';
+  } else {
+    dark.style.display = 'inline';
+    light.style.display = 'none';
+    label.textContent = 'Dark Mode';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// Apply saved theme on load
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  applyTheme(saved);
+})();
+
+// PWA service worker
+if ('serviceWorker' in navigator) {
+  Promise.resolve().catch(() => {});
+}
+</script>
+
+<script>
+function calcBMR() {
+  const age = parseInt(document.getElementById('pAge').value)||30;
+  const gender = document.getElementById('pGender').value;
+  const weight = parseFloat(document.getElementById('pWeight').value)||70;
+  const height = parseFloat(document.getElementById('pHeight').value)||170;
+  const activity = document.getElementById('pActivity').value;
+  const goal = document.querySelector('input[name="goal"]:checked')?.value || 'maintain';
+
+  let bmr = gender==='male'
+    ? 88.362 + 13.397*weight + 4.799*height - 5.677*age
+    : 447.593 + 9.247*weight + 3.098*height - 4.330*age;
+
+  const mults = {sedentary:1.2,light:1.375,moderate:1.55,active:1.725,very_active:1.9};
+  const tdee = bmr * (mults[activity]||1.55);
+  const target = goal==='lose' ? tdee-500 : goal==='gain' ? tdee+300 : tdee;
+  const protein = goal==='gain' ? weight*1.6 : weight*1.2;
+
+  document.getElementById('bmrVal').textContent = Math.round(bmr);
+  document.getElementById('tdeeVal').textContent = Math.round(tdee);
+  document.getElementById('targetVal').textContent = Math.round(target);
+  document.getElementById('proteinVal').textContent = Math.round(protein);
+}
+
+function setWaterGoal(ml, btn) {
+  document.getElementById('pWaterGoal').value = ml;
+}
+
+async function saveProfile() {
+  const data = {
+    name: document.getElementById('pName').value,
+    age: document.getElementById('pAge').value,
+    gender: document.getElementById('pGender').value,
+    weight_kg: document.getElementById('pWeight').value,
+    height_cm: document.getElementById('pHeight').value,
+    activity_level: document.getElementById('pActivity').value,
+    goal: document.querySelector('input[name="goal"]:checked')?.value || 'maintain',
+    dietary_preference: document.getElementById('pDiet').value,
+    allergies: document.getElementById('pAllergies').value,
+    water_goal_ml: parseInt(document.getElementById('pWaterGoal').value) || 2500,
+    custom_calories: parseInt(document.getElementById('pCalTarget').value) || 0,
+    custom_protein: parseInt(document.getElementById('pProtTarget').value) || 0,
+    custom_carbs: parseInt(document.getElementById('pCarbTarget').value) || 0,
+    custom_fat: parseInt(document.getElementById('pFatTarget').value) || 0
+  };
+  try {
+    const r = await fetch('/api/profile', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(data)
+    });
+    if ((await r.json()).success) {
+      showToast('Profile saved!');
+      calcBMR();
+    }
+  } catch(e) { showToast('Failed to save','error'); }
+}
+
+// Recalculate on change
+['pAge','pWeight','pHeight','pActivity','pGender'].forEach(id =>
+  document.getElementById(id)?.addEventListener('input', calcBMR));
+document.querySelectorAll('input[name="goal"]').forEach(el => el.addEventListener('change', calcBMR));
+calcBMR();
+</script>
+
+<div id="demo-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;max-width:92vw;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(45,212,191,.5);border-radius:999px;padding:8px 16px;font:13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)">Demo with sample data. AI answers are pre-written, and changes reset when you reload. <a href="https://github.com/Benarji-kasimkota/chef_builder" style="color:#5eead4">Source code</a> <button onclick="this.parentNode.remove()" aria-label="Hide" style="background:none;border:0;color:#94a3b8;cursor:pointer;margin-left:6px">✕</button></div>
+</body>
+</html>
